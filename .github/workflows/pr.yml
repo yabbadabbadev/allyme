@@ -31,6 +31,9 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
+      - name: Instalar Chromium de Playwright
+        run: npx playwright install --with-deps chromium
+
       - name: Ejecutar tests
         run: npm test -- --run
 
