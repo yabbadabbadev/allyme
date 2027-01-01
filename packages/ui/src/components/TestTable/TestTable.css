@@ -91,11 +91,14 @@
 
 .test-table__row--selected {
   background-color: var(--color-primary-soft);
-  box-shadow: inset 3px 0 0 var(--color-primary);
 }
 
 .test-table__row--selected:hover {
   background-color: var(--color-primary-soft);
+}
+
+.test-table__row--selected .test-table__name {
+  color: var(--color-primary);
 }
 
 .test-table tbody td {
