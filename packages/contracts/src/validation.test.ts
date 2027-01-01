@@ -3,6 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { validateTestPlan } from '@/index.js';
 import type { TestPlan } from '@/index.js';
 
+const createSparseArray = (): unknown[] => {
+  const items: unknown[] = [];
+  items.length = 1;
+  return items;
+};
+
 const buildValidPlan = (): TestPlan => ({
   schemaVersion: 1,
   id: 'plan-home-a11y',
@@ -297,5 +303,54 @@ describe('validateTestPlan', () => {
       expect(result.errors.some((error) => error.includes('dup-step'))).toBe(true);
       expect(result.errors.some((error) => error.includes('dup-test'))).toBe(true);
     }
+  });
+
+  it('rejects protocol-relative and malformed relative navigate urls', () => {
+    for (const badUrl of ['//', '///', '/\\', '//example.com/ruta', '/\\example.com']) {
+      const invalid = {
+        ...buildValidPlan(),
+        tests: [
+          {
+            id: 'test-nav-bad',
+            name: 'URL relativa inválida',
+            steps: [{ id: 'step-1', type: 'navigate', label: 'Ir', url: badUrl }],
+          },
+        ],
+      };
+
+      const result = validateTestPlan(invalid);
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.errors.some((error) => error.includes('url'))).toBe(true);
+      }
+    }
+  });
+
+  it('rejects sparse arrays in tests, steps and axeCheck tags', () => {
+    const sparseTests = {
+      ...buildValidPlan(),
+      tests: createSparseArray(),
+    };
+
+    const planWithSparseSteps = {
+      ...buildValidPlan(),
+      tests: [{ id: 'test-sparse-steps', name: 'Pasos dispersos', steps: createSparseArray() }],
+    };
+
+    const planWithSparseTags = {
+      ...buildValidPlan(),
+      tests: [
+        {
+          id: 'test-sparse-tags',
+          name: 'Tags dispersos',
+          steps: [{ id: 'step-axe', type: 'axeCheck', label: 'Axe', tags: createSparseArray() }],
+        },
+      ],
+    };
+
+    expect(validateTestPlan(sparseTests).ok).toBe(false);
+    expect(validateTestPlan(planWithSparseSteps).ok).toBe(false);
+    expect(validateTestPlan(planWithSparseTags).ok).toBe(false);
   });
 });

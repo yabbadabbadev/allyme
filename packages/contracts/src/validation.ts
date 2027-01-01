@@ -29,9 +29,19 @@ const isValidHttpUrl = (value: string): boolean => {
   }
 };
 
+const RELATIVE_BASE_URL = 'https://example.com';
+
 const isValidStepUrl = (value: string): boolean => {
   if (value.startsWith('/')) {
-    return true;
+    if (value.startsWith('//') || value.startsWith('/\\')) {
+      return false;
+    }
+    try {
+      const parsed = new URL(value, RELATIVE_BASE_URL);
+      return parsed.origin === RELATIVE_BASE_URL;
+    } catch {
+      return false;
+    }
   }
   return isValidHttpUrl(value);
 };
@@ -182,9 +192,26 @@ const validateStep = (rawStep: unknown, path: string, errors: string[]): TestSte
       if (selector !== undefined && !isNonEmptyString(selector)) {
         errors.push(`${path}.selector debe ser texto no vacío si se indica.`);
       }
+      let validatedTags: string[] | undefined;
       if (tags !== undefined) {
-        if (!Array.isArray(tags) || tags.some((tag) => !isNonEmptyString(tag))) {
+        if (!Array.isArray(tags)) {
           errors.push(`${path}.tags debe ser una lista de textos no vacíos si se indica.`);
+        } else {
+          const collectedTags: string[] = [];
+          let hasInvalidTag = false;
+          for (let index = 0; index < tags.length; index += 1) {
+            const tag = index in tags ? tags[index] : undefined;
+            if (!isNonEmptyString(tag)) {
+              hasInvalidTag = true;
+              break;
+            }
+            collectedTags.push(tag);
+          }
+          if (hasInvalidTag) {
+            errors.push(`${path}.tags debe ser una lista de textos no vacíos si se indica.`);
+          } else {
+            validatedTags = collectedTags;
+          }
         }
       }
 
@@ -193,7 +220,7 @@ const validateStep = (rawStep: unknown, path: string, errors: string[]): TestSte
           ...base,
           type: 'axeCheck',
           ...(isNonEmptyString(selector) ? { selector } : {}),
-          ...(Array.isArray(tags) ? { tags: tags.map((tag) => String(tag)) } : {}),
+          ...(validatedTags !== undefined ? { tags: validatedTags } : {}),
         };
       }
       break;
@@ -238,8 +265,13 @@ const validateTestCase = (rawTest: unknown, path: string, errors: string[]): Tes
     errors.push(`${path}.steps debe incluir al menos un paso.`);
   } else {
     const seenStepIds = new Set<string>();
-    rawSteps.forEach((rawStep, index) => {
+    for (let index = 0; index < rawSteps.length; index += 1) {
       const stepPath = `${path}.steps[${index}]`;
+      if (!(index in rawSteps)) {
+        errors.push(`${stepPath} debe ser un objeto.`);
+        continue;
+      }
+      const rawStep = rawSteps[index];
       if (isRecord(rawStep) && isNonEmptyString(rawStep['id'])) {
         if (seenStepIds.has(rawStep['id'])) {
           errors.push(`${stepPath}.id '${rawStep['id']}' está duplicado dentro del test.`);
@@ -251,7 +283,7 @@ const validateTestCase = (rawTest: unknown, path: string, errors: string[]): Tes
       if (step !== null) {
         steps.push(step);
       }
-    });
+    }
   }
 
   if (errors.length !== initialErrorCount || !isNonEmptyString(id) || !isNonEmptyString(name)) {
@@ -306,8 +338,13 @@ export const validateTestPlan = (input: unknown): TestPlanValidationResult => {
     errors.push('tests debe ser una lista con al menos un test.');
   } else {
     const seenTestIds = new Set<string>();
-    rawTests.forEach((rawTest, index) => {
+    for (let index = 0; index < rawTests.length; index += 1) {
       const testPath = `tests[${index}]`;
+      if (!(index in rawTests)) {
+        errors.push(`${testPath} debe ser un objeto.`);
+        continue;
+      }
+      const rawTest = rawTests[index];
       if (isRecord(rawTest) && isNonEmptyString(rawTest['id'])) {
         if (seenTestIds.has(rawTest['id'])) {
           errors.push(`${testPath}.id '${rawTest['id']}' está duplicado en el plan.`);
@@ -319,7 +356,7 @@ export const validateTestPlan = (input: unknown): TestPlanValidationResult => {
       if (testCase !== null) {
         tests.push(testCase);
       }
-    });
+    }
   }
 
   if (

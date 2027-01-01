@@ -20,7 +20,14 @@
       }
     ],
     "typescript/no-non-null-assertion": "error",
-    "typescript/ban-ts-comment": "error",
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-expect-error": true,
+        "ts-ignore": true,
+        "ts-nocheck": true
+      }
+    ],
     "typescript/explicit-module-boundary-types": "error",
     "typescript/explicit-function-return-type": [
       "error",
