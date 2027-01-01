@@ -1,0 +1,23 @@
+{
+  "name": "@allyme/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aplicación de escritorio Electron para allyme.",
+  "type": "module",
+  "main": "./dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.preload.json && node -e \"import('node:fs').then(fs => { fs.renameSync('dist/preload-cjs/preload.js', 'dist/preload.cjs'); fs.rmSync('dist/preload-cjs', { recursive: true, force: true }); })\"",
+    "dev": "npm run build && electron .",
+    "package": "npm run build && electron-builder --config electron-builder.yml",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "@allyme/contracts": "0.1.0",
+    "@allyme/core": "0.1.0",
+    "@allyme/mcp": "0.1.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  }
+}
