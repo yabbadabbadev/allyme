@@ -1,0 +1,81 @@
+# AGENTS.md
+
+Guía operativa para agentes que trabajen en `allyme`.
+
+## Arquitectura del monorepo
+
+Monorepo TypeScript gestionado con npm workspaces (`packages/*`, `apps/*`):
+
+- `packages/contracts` (`@allyme/contracts`): tipos compartidos (`TestPlan`, `TestStep`, `TestRunResult`, `RunnerEvent`, `SessionConfig`, etc.) y validadores (`validateTestPlan`). Fuente de verdad para el resto de paquetes.
+- `packages/core` _(siguiente slice)_: motor headless con Playwright + `@axe-core/playwright` (`runner/`) y generador de informes deterministas `embedded_html` + Markdown (`report/`). **Nunca** debe depender de Electron.
+- `packages/ui` _(siguiente slice)_: interfaz gráfica en React 19 + Vite estilo Vitest UI.
+- `packages/mcp` _(siguiente slice)_: servidor MCP local (Streamable HTTP en `127.0.0.1`).
+- `apps/desktop` _(siguiente slice)_: envoltorio Electron multiplataforma (Windows `.exe` y macOS `.dmg`).
+
+Consulta el diseño completo en [`docs/superpowers/specs/2027-01-01-allyme-design.md`](docs/superpowers/specs/2027-01-01-allyme-design.md) y las decisiones arquitectónicas en [`DECISIONS.md`](DECISIONS.md).
+
+## Restricciones obligatorias
+
+- **Repositorio público:** cero datos privados, nombres propios, credenciales o URLs reales de clientes en código, tests, fixtures o documentación. Usa `https://example.com` o servidores HTTP locales efímeros.
+- **Sin API tokens ni LLM embebido:** todo el razonamiento en lenguaje natural ocurre en un agente externo vía MCP.
+- **Decision Guards:** referencia las decisiones de `DECISIONS.md` mediante comentarios `// DEC-XXX` cuando el código dependa de ellas.
+- **Compatibilidad multiplataforma:** todo script y módulo debe funcionar tanto en macOS como en Windows (rutas con `node:path`, sin comandos exclusivos de POSIX en código de producción).
+
+## Convenciones de código
+
+### TypeScript estricto
+
+- Tipos explícitos en parámetros y retornos de funciones exportadas y utilidades (`explicit-module-boundary-types`, `explicit-function-return-type`).
+- Sin `any` (usa `unknown` + _type narrowing_).
+- Sin _non-null assertions_ (`!`) ni directivas `@ts-ignore` / `@ts-expect-error`.
+- Imports de tipos separados con `import type` (`consistent-type-imports`).
+- Alias `@/` apuntando a `src/` dentro de cada paquete.
+- Extensiones `.js` en imports relativos y con alias bajo `moduleResolution: "NodeNext"`.
+
+### React 19 (`packages/ui`)
+
+- Componentes declarados como funciones flecha con retorno explícito `ReactElement`.
+- Imports directos desde `'react'` (sin `import React`, sin `React.*`, sin `FC` / `FunctionComponent` / `VFC`).
+- Componentes pequeños (~150–200 líneas) con archivo `.css` local.
+- Context Providers con la forma `{ state, actions, meta }`.
+
+### Lint y formato
+
+- **Linter:** `oxlint --deny-warnings` (configuración en `.oxlintrc.json`).
+- **Formateador:** `oxfmt` (configuración en `.oxfmtrc.json`). **Nunca** uses Prettier ni ESLint.
+
+### Testing
+
+- **Lógica pura, contratos, core y MCP:** tests unitarios/integración en Node con Vitest (`*.test.ts` / `*.node.test.ts`).
+- **Flujos observables de UI:** Vitest Browser Mode (`@vitest/browser-playwright`) + `@yabbadabbadev/pepito` + MSW (`src/tests/flows/*.browser.test.tsx`), locators semánticos y sin mocks internos.
+- **TDD:** escribe el test fallido primero, comprueba que falla y luego implementa lo mínimo para pasarlo.
+
+## Comandos de verificación
+
+Al arrancar un subworktree nuevo (cuando ya exista `package-lock.json`):
+
+```bash
+npm ci
+```
+
+Validación completa obligatoria antes de abrir o marcar una PR como _Ready_:
+
+```bash
+npm test -- --run && npm run lint && npm run format:check && npm run build
+```
+
+Comandos individuales:
+
+- `npm test -- --run`: ejecuta todos los proyectos Vitest sin modo _watch_.
+- `npm run lint`: ejecuta `oxlint --deny-warnings`.
+- `npm run format`: aplica formato con `oxfmt`.
+- `npm run format:check`: comprueba el formato con `oxfmt --check`.
+- `npm run build`: compila todos los workspaces con `tsc`.
+
+## Flujo de trabajo (Orca)
+
+1. Cada subissue corresponde a **1 slice = 1 subworktree = 1 PR**.
+2. Respeta las fronteras de archivos de tu slice y los contratos exportados por `@allyme/contracts`.
+3. Trabaja siempre en tu rama de trabajo; **nunca** hagas merge directo a `main`.
+4. Abre la PR en **Draft** incluyendo `Closes #<subissue>` y mencionando `Parte de #<parent>`.
+5. Solo pasa la PR a _Ready_ cuando las validaciones locales y de CI estén en verde.

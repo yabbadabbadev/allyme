@@ -1,0 +1,144 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "import", "unicorn"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "env": {
+    "node": true,
+    "es2024": true
+  },
+  "rules": {
+    "no-console": "off",
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-imports": [
+      "error",
+      {
+        "prefer": "type-imports",
+        "fixStyle": "separate-type-imports"
+      }
+    ],
+    "typescript/no-non-null-assertion": "error",
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-expect-error": true,
+        "ts-ignore": true,
+        "ts-nocheck": true
+      }
+    ],
+    "typescript/explicit-module-boundary-types": "error",
+    "typescript/explicit-function-return-type": [
+      "error",
+      {
+        "allowExpressions": true,
+        "allowTypedFunctionExpressions": true,
+        "allowHigherOrderFunctions": true
+      }
+    ],
+    "typescript/no-restricted-types": [
+      "error",
+      {
+        "types": {
+          "FC": {
+            "message": "Evita usar 'FC'. Declara el componente como función flecha con retorno explícito 'ReactElement'."
+          },
+          "FunctionComponent": {
+            "message": "Evita usar 'FunctionComponent'. Declara el componente como función flecha con retorno explícito 'ReactElement'."
+          },
+          "VFC": {
+            "message": "Evita usar 'VFC'. Declara el componente como función flecha con retorno explícito 'ReactElement'."
+          },
+          "VoidFunctionComponent": {
+            "message": "Evita usar 'VoidFunctionComponent'. Declara el componente como función flecha con retorno explícito 'ReactElement'."
+          },
+          "React.FC": {
+            "message": "Evita usar 'React.FC'. Declara el componente como función flecha con retorno explícito 'ReactElement'."
+          },
+          "React.FunctionComponent": {
+            "message": "Evita usar 'React.FunctionComponent'. Declara el componente como función flecha con retorno explícito 'ReactElement'."
+          },
+          "React.VFC": {
+            "message": "Evita usar 'React.VFC'. Declara el componente como función flecha con retorno explícito 'ReactElement'."
+          },
+          "React.VoidFunctionComponent": {
+            "message": "Evita usar 'React.VoidFunctionComponent'. Declara el componente como función flecha con retorno explícito 'ReactElement'."
+          },
+          "React.ReactElement": {
+            "message": "Importa 'ReactElement' directamente desde 'react' sin usar el namespace 'React.*'."
+          },
+          "React.ReactNode": {
+            "message": "Importa 'ReactNode' directamente desde 'react' sin usar el namespace 'React.*'."
+          },
+          "React.CSSProperties": {
+            "message": "Importa 'CSSProperties' directamente desde 'react' sin usar el namespace 'React.*'."
+          },
+          "React.ChangeEvent": {
+            "message": "Importa 'ChangeEvent' directamente desde 'react' sin usar el namespace 'React.*'."
+          },
+          "React.MouseEvent": {
+            "message": "Importa 'MouseEvent' directamente desde 'react' sin usar el namespace 'React.*'."
+          },
+          "React.FormEvent": {
+            "message": "Importa 'FormEvent' directamente desde 'react' sin usar el namespace 'React.*'."
+          },
+          "React.KeyboardEvent": {
+            "message": "Importa 'KeyboardEvent' directamente desde 'react' sin usar el namespace 'React.*'."
+          },
+          "React.RefObject": {
+            "message": "Importa 'RefObject' directamente desde 'react' sin usar el namespace 'React.*'."
+          }
+        }
+      }
+    ],
+    "react/react-in-jsx-scope": "off",
+    "react/jsx-no-useless-fragment": "error",
+    "react/no-namespace": "error",
+    "react/function-component-definition": [
+      "error",
+      {
+        "namedComponents": "arrow-function",
+        "unnamedComponents": "arrow-function"
+      }
+    ],
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "react",
+            "importNames": ["default", "FC", "FunctionComponent", "VFC", "VoidFunctionComponent"],
+            "message": "Usa imports directos de 'react' (sin 'React.*' ni 'FC'/'FunctionComponent') y tipa el retorno como 'ReactElement'."
+          }
+        ]
+      }
+    ],
+    "no-restricted-globals": [
+      "error",
+      {
+        "name": "React",
+        "message": "Evita usar el global/namespace 'React.*'. Importa hooks y tipos directamente desde 'react'."
+      }
+    ],
+    "unicorn/filename-case": "off",
+    "unicorn/no-null": "off",
+    "unicorn/prefer-ternary": "off"
+  },
+  "overrides": [
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "typescript/explicit-function-return-type": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "dist/**",
+    "build/**",
+    "out/**",
+    "release/**",
+    "coverage/**",
+    "node_modules/**"
+  ]
+}
