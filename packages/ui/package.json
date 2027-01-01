@@ -1,0 +1,33 @@
+{
+  "name": "@allyme/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "@allyme/contracts": "0.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@vitest/browser-playwright": "^5.1.2",
+    "@yabbadabbadev/pepito": "^0.4.0",
+    "msw": "^3.0.13",
+    "playwright": "^1.66.1",
+    "vite": "^8.4.6",
+    "vitest-browser-react": "^2.3.0"
+  },
+  "msw": {
+    "workerDirectory": [
+      "public"
+    ]
+  }
+}
