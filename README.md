@@ -14,7 +14,7 @@ Aplicación de escritorio y motor _headless_ de testing real de accesibilidad (W
 
 ## Requisitos de desarrollo
 
-- Node.js `>=22.12.0` (ver [`.nvmrc`](.nvmrc)).
+- Node.js LTS según [`.nvmrc`](.nvmrc) (fuente única de verdad).
 - npm workspaces (incluido con Node.js).
 
 ## Comandos
