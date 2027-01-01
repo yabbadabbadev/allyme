@@ -6,11 +6,10 @@ import { dirname } from 'node:path';
 import type { SessionConfig } from '@allyme/contracts';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { writeJsonFileAtomic } from './planStore.js';
-import type { RunnerAdapter } from './tools.js';
-import { createRunState, registerMcpTools } from './tools.js';
+import { writeJsonFileAtomic } from './planStore.ts';
+import type { RunnerAdapter } from './tools.ts';
+import { createRunState, registerMcpTools } from './tools.ts';
 
-// DEC-001: El servidor MCP se ejecuta en Node.js puro sin acoplarse a Electron.
 export const DEFAULT_MCP_PORT = 4173;
 const MCP_HOST = '127.0.0.1';
 const MCP_PATH = '/mcp';

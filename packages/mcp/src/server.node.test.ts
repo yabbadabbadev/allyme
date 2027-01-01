@@ -7,8 +7,8 @@ import type { SessionConfig, TestPlan, TestRunResult } from '@allyme/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { RunnerAdapter } from './index.js';
-import { startMcpServer } from './index.js';
+import type { RunnerAdapter } from './index.ts';
+import { startMcpServer } from './index.ts';
 
 interface TestWorkspace {
   rootDir: string;

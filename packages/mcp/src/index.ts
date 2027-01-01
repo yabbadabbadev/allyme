@@ -1,5 +1,5 @@
-export { DEFAULT_MCP_PORT, startMcpServer } from './server.js';
-export type { DiscoveryRecord, RunningMcpServer, StartMcpServerOptions } from './server.js';
+export { DEFAULT_MCP_PORT, startMcpServer } from './server.ts';
+export type { DiscoveryRecord, RunningMcpServer, StartMcpServerOptions } from './server.ts';
 
 export type {
   ExecutePlanOptions,
@@ -8,6 +8,6 @@ export type {
   RunPlanSummary,
   RunReportRecord,
   RunViolationEntry,
-} from './tools.js';
+} from './tools.ts';
 
-export type { PlanSummary } from './planStore.js';
+export type { PlanSummary } from './planStore.ts';

@@ -11,7 +11,7 @@ import {
   resolveContainedPath,
   savePlan,
   writeJsonFileAtomic,
-} from './planStore.js';
+} from './planStore.ts';
 
 export interface GeneratedReport {
   htmlPath: string;

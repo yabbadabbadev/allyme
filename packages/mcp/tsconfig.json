@@ -3,6 +3,7 @@
   "compilerOptions": {
     "lib": ["ES2023"],
     "types": ["node"],
+    "rewriteRelativeImportExtensions": true,
     "rootDir": "./src",
     "outDir": "./dist",
     "paths": {
