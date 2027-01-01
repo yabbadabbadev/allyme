@@ -38,21 +38,24 @@ Mientras `allyme` está abierta, levanta un servidor MCP local (**Streamable HTT
   - macOS: `~/Library/Application Support/allyme/mcp.json`
   - Linux: `~/.config/allyme/mcp.json`
 
-### Claude (Claude Code / Claude Desktop)
+### Claude Code
 
-Con Claude Code (sustituye la URL si `allyme` muestra otro puerto):
+Con Claude Code (Streamable HTTP directo; sustituye la URL si `allyme` muestra otro puerto):
 
 ```bash
 claude mcp add --transport http allyme http://127.0.0.1:4173/mcp
 ```
 
-En clientes basados en archivo JSON de configuración (Claude Desktop / compatibles con MCP HTTP):
+### Claude Desktop
+
+El archivo `claude_desktop_config.json` de Claude Desktop no acepta `url` HTTP directamente para servidores locales. Usa el puente stdio→HTTP (`mcp-remote`) mediante `command` y `args` (sustituye la URL si `allyme` muestra otro puerto):
 
 ```json
 {
   "mcpServers": {
     "allyme": {
-      "url": "http://127.0.0.1:4173/mcp"
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://127.0.0.1:4173/mcp"]
     }
   }
 }
@@ -60,7 +63,7 @@ En clientes basados en archivo JSON de configuración (Claude Desktop / compatib
 
 ### Cursor
 
-Añade la entrada en tu configuración MCP de Cursor (`~/.cursor/mcp.json` o `.cursor/mcp.json` del proyecto):
+Cursor acepta Streamable HTTP directo en `~/.cursor/mcp.json` o `.cursor/mcp.json` del proyecto:
 
 ```json
 {
@@ -74,7 +77,7 @@ Añade la entrada en tu configuración MCP de Cursor (`~/.cursor/mcp.json` o `.c
 
 ### Antigravity
 
-Registra `allyme` como servidor MCP HTTP apuntando a la URL local que muestra la app (o a la leída de `mcp.json`):
+Antigravity acepta Streamable HTTP directo usando `serverUrl`:
 
 ```json
 {

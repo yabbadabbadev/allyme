@@ -21,6 +21,14 @@ interface TestWorkspace {
   discoveryFilePath: string;
 }
 
+interface McpToolResponse {
+  isError?: boolean;
+  result?: {
+    isError?: boolean;
+    content?: Array<{ type: string; text: string }>;
+  };
+}
+
 const activeServers: RunningLocalApiServer[] = [];
 const tempDirs: string[] = [];
 
@@ -106,6 +114,33 @@ const createStubReport = (outputDir: string): GeneratedReport => ({
   oversizedVideos: [],
 });
 
+const callMcpTool = async (
+  mcpUrl: string,
+  name: string,
+  args: Record<string, unknown>,
+  id: number = 1,
+): Promise<{ isError: boolean; text: string }> => {
+  const response = await fetch(mcpUrl, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id,
+      method: 'tools/call',
+      params: { name, arguments: args },
+    }),
+  });
+  expect(response.status).toBe(200);
+  const payload = (await response.json()) as McpToolResponse;
+  return {
+    isError: Boolean(payload.result?.isError ?? payload.isError),
+    text: payload.result?.content?.[0]?.text ?? '',
+  };
+};
+
 afterEach(async () => {
   while (activeServers.length > 0) {
     const server = activeServers.pop();
@@ -151,27 +186,92 @@ describe('localApiServer', () => {
     };
     expect(discovery.url).toBe(server.mcpUrl);
 
-    const mcpResponse = await fetch(server.mcpUrl, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: {
-          name: 'list_plans',
-          arguments: {},
-        },
-      }),
+    const listResult = await callMcpTool(server.mcpUrl, 'list_plans', {});
+    expect(listResult.isError).toBe(false);
+    expect(listResult.text).toContain('plan-portada');
+  });
+
+  it('normalizes runId across SSE events and MCP run_plan/get_run_report', async () => {
+    const ws = await createWorkspace();
+    const executePlanMock = vi.fn(async (options: RunPlanOptions): Promise<TestRunResult> => {
+      const coreRunId = 'core-uuid-different-from-server';
+      const startedAt = '2027-01-01T10:00:00.000Z';
+      const runResult: TestRunResult = {
+        runId: coreRunId,
+        planId: options.plan.id,
+        planName: options.plan.name,
+        startedAt,
+        finishedAt: '2027-01-01T10:00:00.100Z',
+        status: 'passed',
+        outputDir: options.outputDir,
+        tests: [],
+      };
+      options.onEvent?.({
+        type: 'run:started',
+        runId: coreRunId,
+        planId: options.plan.id,
+        planName: options.plan.name,
+        startedAt,
+        totalTests: 0,
+      });
+      options.onEvent?.({
+        type: 'run:finished',
+        runId: coreRunId,
+        result: runResult,
+      });
+      return runResult;
     });
-    expect(mcpResponse.status).toBe(200);
-    const mcpPayload = (await mcpResponse.json()) as {
-      result: { content: Array<{ type: string; text: string }> };
-    };
-    expect(mcpPayload.result.content[0]?.text).toContain('plan-portada');
+
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: ws.runsDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+      mcp: {
+        discoveryFilePath: ws.discoveryFilePath,
+        preferredPort: 0,
+      },
+      runner: {
+        executePlan: executePlanMock,
+        generateReport: vi.fn(async (options) => createStubReport(options.outputDir)),
+        openInteractiveSession: vi.fn(async () => ({ close: async () => undefined })),
+      },
+    });
+    activeServers.push(server);
+
+    const startRes = await fetch(`${server.url}/api/runs`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ planId: samplePlan.id, sessionMode: 'ephemeral' }),
+    });
+    const { runId: apiRunId } = (await startRes.json()) as { runId: string };
+    const eventsRes = await fetch(`${server.url}/api/runs/${apiRunId}/events`);
+    const events = parseSseEvents(await eventsRes.text());
+
+    expect(events.length).toBeGreaterThanOrEqual(2);
+    for (const event of events) {
+      expect(event.runId).toBe(apiRunId);
+      if (event.type === 'run:finished') {
+        expect(event.result.runId).toBe(apiRunId);
+      }
+    }
+
+    const mcpRun = await callMcpTool(server.mcpUrl, 'run_plan', { planId: samplePlan.id }, 2);
+    expect(mcpRun.isError).toBe(false);
+    const mcpRunBody = JSON.parse(mcpRun.text) as { runId: string };
+    expect(mcpRunBody.runId).not.toBe('core-uuid-different-from-server');
+
+    const mcpReport = await callMcpTool(
+      server.mcpUrl,
+      'get_run_report',
+      { runId: mcpRunBody.runId },
+      3,
+    );
+    expect(mcpReport.isError).toBe(false);
+    const mcpReportBody = JSON.parse(mcpReport.text) as { run: TestRunResult; htmlPath: string };
+    expect(mcpReportBody.run.runId).toBe(mcpRunBody.runId);
+    expect(mcpReportBody.htmlPath).toContain(mcpRunBody.runId);
   });
 
   it('runs a plan, streams SSE events, rewrites artifact paths, and generates report', async () => {
@@ -300,11 +400,138 @@ describe('localApiServer', () => {
     expect(resultResponse.status).toBe(200);
     const resultBody = (await resultResponse.json()) as TestRunResult;
     expect(resultBody.status).toBe('passed');
+    expect(resultBody.runId).toBe(runId);
     expect(resultBody.tests[0]?.steps[0]?.afterScreenshotPath).toMatch(/^\/api\/artifacts\//);
 
     expect(generateReportMock).toHaveBeenCalledTimes(1);
     const reportCall = generateReportMock.mock.calls[0]?.[0];
     expect(reportCall?.run.tests[0]?.steps[0]?.afterScreenshotPath).toContain(ws.runsDir);
+  });
+
+  it('emits run:error before run:finished when generateReport fails', async () => {
+    const ws = await createWorkspace();
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: ws.runsDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+      runner: {
+        executePlan: vi.fn(async (options: RunPlanOptions): Promise<TestRunResult> => {
+          const startedAt = '2027-01-01T10:00:00.000Z';
+          const result: TestRunResult = {
+            runId: 'core-report-fail',
+            planId: options.plan.id,
+            planName: options.plan.name,
+            startedAt,
+            finishedAt: '2027-01-01T10:00:00.050Z',
+            status: 'passed',
+            outputDir: options.outputDir,
+            tests: [],
+          };
+          options.onEvent?.({
+            type: 'run:started',
+            runId: result.runId,
+            planId: options.plan.id,
+            planName: options.plan.name,
+            startedAt,
+            totalTests: 0,
+          });
+          options.onEvent?.({
+            type: 'run:finished',
+            runId: result.runId,
+            result,
+          });
+          return result;
+        }),
+        generateReport: vi.fn(async () => {
+          throw new Error('Fallo generando informe HTML');
+        }),
+        openInteractiveSession: vi.fn(async () => ({ close: async () => undefined })),
+      },
+    });
+    activeServers.push(server);
+
+    const startRes = await fetch(`${server.url}/api/runs`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ planId: samplePlan.id, sessionMode: 'ephemeral' }),
+    });
+    const { runId } = (await startRes.json()) as { runId: string };
+
+    const eventsRes = await fetch(`${server.url}/api/runs/${runId}/events`);
+    const events = parseSseEvents(await eventsRes.text());
+
+    expect(events.map((event) => event.type)).toEqual(['run:started', 'run:error', 'run:finished']);
+    const errorEvent = events[1];
+    expect(errorEvent?.type).toBe('run:error');
+    if (errorEvent?.type === 'run:error') {
+      expect(errorEvent.message).toContain('Fallo generando informe HTML');
+    }
+    const finishedEvent = events[2];
+    expect(finishedEvent?.type).toBe('run:finished');
+    if (finishedEvent?.type === 'run:finished') {
+      expect(finishedEvent.result.status).toBe('failed');
+    }
+  });
+
+  it('closes interactive session before starting persistent run via HTTP or MCP', async () => {
+    const ws = await createWorkspace();
+    const callOrder: string[] = [];
+    const closeSession = vi.fn<() => Promise<void>>(async () => {
+      callOrder.push('closeInteractiveSession');
+    });
+    const openInteractiveSession = vi.fn<
+      (options: InteractiveSessionOptions) => Promise<InteractiveSession>
+    >(async () => ({ close: closeSession }));
+    const executePlanMock = vi.fn(async (options: RunPlanOptions): Promise<TestRunResult> => {
+      callOrder.push(`executePlan:${options.session.mode}`);
+      return {
+        runId: 'persistent-run',
+        planId: options.plan.id,
+        planName: options.plan.name,
+        startedAt: '2027-01-01T10:00:00.000Z',
+        finishedAt: '2027-01-01T10:00:00.050Z',
+        status: 'passed',
+        outputDir: options.outputDir,
+        tests: [],
+      };
+    });
+
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: ws.runsDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+      mcp: {
+        discoveryFilePath: ws.discoveryFilePath,
+        preferredPort: 0,
+      },
+      runner: {
+        executePlan: executePlanMock,
+        generateReport: vi.fn(async (options) => createStubReport(options.outputDir)),
+        openInteractiveSession,
+      },
+    });
+    activeServers.push(server);
+
+    await fetch(`${server.url}/api/session/open`, { method: 'POST' });
+    const httpRunRes = await fetch(`${server.url}/api/runs`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ planId: samplePlan.id, sessionMode: 'persistent' }),
+    });
+    const { runId } = (await httpRunRes.json()) as { runId: string };
+    await (await fetch(`${server.url}/api/runs/${runId}/events`)).text();
+
+    expect(callOrder.slice(0, 2)).toEqual(['closeInteractiveSession', 'executePlan:persistent']);
+
+    callOrder.length = 0;
+    await fetch(`${server.url}/api/session/open`, { method: 'POST' });
+    const mcpRun = await callMcpTool(server.mcpUrl, 'run_plan', { planId: samplePlan.id }, 4);
+    expect(mcpRun.isError).toBe(false);
+    expect(callOrder.slice(0, 2)).toEqual(['closeInteractiveSession', 'executePlan:persistent']);
   });
 
   it('stops an active run via POST /api/runs/:runId/stop', async () => {
@@ -390,6 +617,7 @@ describe('localApiServer', () => {
     expect(finished?.type).toBe('run:finished');
     if (finished?.type === 'run:finished') {
       expect(finished.result.status).toBe('stopped');
+      expect(finished.result.runId).toBe(runId);
     }
   });
 

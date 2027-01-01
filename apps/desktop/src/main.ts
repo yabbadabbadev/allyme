@@ -2,7 +2,6 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import { ensureChromiumInstalled } from './chromiumProvisioner.ts';
-import { startLocalApiServer } from './localApiServer.ts';
 import type { RunningLocalApiServer } from './localApiServer.ts';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -146,6 +145,10 @@ const buildBootstrapHtml = (): string => `<!doctype html>
           progressBar.value = payload.pct;
         });
 
+        bridge.onChromiumError((payload) => {
+          showError(payload.message);
+        });
+
         bridge.getStatus().then((status) => {
           if (status.chromiumError) {
             showError(status.chromiumError);
@@ -173,6 +176,13 @@ const sendProgress = (pct: number, message: string): void => {
   }
 };
 
+const sendBootstrapError = (message: string): void => {
+  lastChromiumError = message;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('allyme:chromium-error', { message });
+  }
+};
+
 const bootstrapApp = async (): Promise<{ ok: boolean; userMessage?: string }> => {
   if (isBootstrapping) {
     return { ok: false, userMessage: 'La instalación de Chromium ya está en curso.' };
@@ -190,11 +200,12 @@ const bootstrapApp = async (): Promise<{ ok: boolean; userMessage?: string }> =>
     });
 
     if (!chromiumResult.ok) {
-      lastChromiumError = chromiumResult.userMessage;
+      sendBootstrapError(chromiumResult.userMessage);
       return { ok: false, userMessage: chromiumResult.userMessage };
     }
 
     if (apiServer === null) {
+      const { startLocalApiServer } = await import('./localApiServer.ts');
       apiServer = await startLocalApiServer({
         plansDir: dirs.plansDir,
         runsDir: dirs.runsDir,
@@ -216,7 +227,7 @@ const bootstrapApp = async (): Promise<{ ok: boolean; userMessage?: string }> =>
       error instanceof Error
         ? 'No se pudo iniciar el servidor local de allyme. Cierra y vuelve a abrir la aplicación.'
         : 'Ocurrió un error inesperado al iniciar allyme.';
-    lastChromiumError = fallbackMessage;
+    sendBootstrapError(fallbackMessage);
     return { ok: false, userMessage: fallbackMessage };
   } finally {
     isBootstrapping = false;
@@ -291,12 +302,16 @@ app.on('before-quit', (event) => {
 
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) {
-    void createMainWindow().then((window) => {
+    void createMainWindow().then(async (window) => {
       mainWindow = window;
       if (apiServer !== null) {
-        return window.loadURL(apiServer.url);
+        await window.loadURL(apiServer.url);
+        return;
       }
-      return bootstrapApp().then(() => undefined);
+      const result = await bootstrapApp();
+      if (!result.ok && result.userMessage) {
+        sendBootstrapError(result.userMessage);
+      }
     });
   }
 });
@@ -304,5 +319,8 @@ app.on('activate', () => {
 void app.whenReady().then(async () => {
   registerIpcHandlers();
   mainWindow = await createMainWindow();
-  await bootstrapApp();
+  const result = await bootstrapApp();
+  if (!result.ok && result.userMessage) {
+    sendBootstrapError(result.userMessage);
+  }
 });

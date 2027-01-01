@@ -6,6 +6,10 @@ export interface ChromiumProgressPayload {
   message: string;
 }
 
+export interface ChromiumErrorPayload {
+  message: string;
+}
+
 export interface DesktopStatusPayload {
   appUrl: string | null;
   mcpUrl: string | null;
@@ -16,6 +20,7 @@ export interface AllymeDesktopBridge {
   getStatus: () => Promise<DesktopStatusPayload>;
   retryChromiumInstall: () => Promise<{ ok: boolean; userMessage?: string }>;
   onChromiumProgress: (callback: (payload: ChromiumProgressPayload) => void) => () => void;
+  onChromiumError: (callback: (payload: ChromiumErrorPayload) => void) => () => void;
 }
 
 const desktopBridge: AllymeDesktopBridge = {
@@ -35,6 +40,15 @@ const desktopBridge: AllymeDesktopBridge = {
     ipcRenderer.on('allyme:chromium-progress', listener);
     return (): void => {
       ipcRenderer.removeListener('allyme:chromium-progress', listener);
+    };
+  },
+  onChromiumError: (callback: (payload: ChromiumErrorPayload) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, payload: ChromiumErrorPayload): void => {
+      callback(payload);
+    };
+    ipcRenderer.on('allyme:chromium-error', listener);
+    return (): void => {
+      ipcRenderer.removeListener('allyme:chromium-error', listener);
     };
   },
 };

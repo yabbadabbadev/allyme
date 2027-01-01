@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type {
   AllymeLocale,
   RunnerEvent,
@@ -221,25 +221,38 @@ const rewriteRunResultArtifacts = (runsDir: string, run: TestRunResult): TestRun
   tests: run.tests.map((testCase) => rewriteTestCaseArtifacts(runsDir, testCase)),
 });
 
-const rewriteRunnerEventArtifacts = (runsDir: string, event: RunnerEvent): RunnerEvent => {
+const rewriteRunnerEventArtifacts = (
+  runsDir: string,
+  runId: string,
+  event: RunnerEvent,
+): RunnerEvent => {
   switch (event.type) {
     case 'step:finished':
       return {
         ...event,
+        runId,
         step: rewriteStepArtifacts(runsDir, event.step),
       };
     case 'test:finished':
       return {
         ...event,
+        runId,
         result: rewriteTestCaseArtifacts(runsDir, event.result),
       };
     case 'run:finished':
       return {
         ...event,
-        result: rewriteRunResultArtifacts(runsDir, event.result),
+        runId,
+        result: {
+          ...rewriteRunResultArtifacts(runsDir, event.result),
+          runId,
+        },
       };
     default:
-      return event;
+      return {
+        ...event,
+        runId,
+      };
   }
 };
 
@@ -422,6 +435,14 @@ export const startLocalApiServer = async (
   let runningMcpServer: RunningMcpServer | null = null;
   const runs = new Map<string, RunRecord>();
 
+  const closeActiveInteractiveSessionIfOpen = async (): Promise<void> => {
+    if (activeInteractiveSession !== null) {
+      const sessionToClose = activeInteractiveSession;
+      activeInteractiveSession = null;
+      await sessionToClose.close();
+    }
+  };
+
   if (options.mcp) {
     runningMcpServer = await startMcpServer({
       plansDir: options.plansDir,
@@ -430,14 +451,22 @@ export const startLocalApiServer = async (
       preferredPort: options.mcp.preferredPort,
       getSessionConfig: () => createSessionConfig(currentSessionMode, options.profileDir, locale),
       runner: {
-        executePlan: (plan, runOptions) =>
-          runner.executePlan({
+        executePlan: async (plan, runOptions) => {
+          if (runOptions.session.mode === 'persistent') {
+            await closeActiveInteractiveSessionIfOpen();
+          }
+          const rawResult = await runner.executePlan({
             plan,
             testIds: runOptions.testIds,
             outputDir: runOptions.outputDir,
             session: runOptions.session,
             signal: runOptions.signal,
-          }),
+          });
+          return {
+            ...rawResult,
+            runId: basename(runOptions.outputDir),
+          };
+        },
         generateReport: (run, outputDir) => runner.generateReport({ run, outputDir }),
       },
     });
@@ -446,7 +475,7 @@ export const startLocalApiServer = async (
   const resolvedMcpUrl = runningMcpServer?.url ?? options.mcpUrl ?? '';
 
   const publishEvent = (record: RunRecord, rawEvent: RunnerEvent, done: boolean): void => {
-    const mappedEvent = rewriteRunnerEventArtifacts(options.runsDir, rawEvent);
+    const mappedEvent = rewriteRunnerEventArtifacts(options.runsDir, record.runId, rawEvent);
     record.events.push(mappedEvent);
 
     if (mappedEvent.type === 'test:started') {
@@ -494,8 +523,12 @@ export const startLocalApiServer = async (
     outputDir: string,
   ): void => {
     void (async (): Promise<void> => {
+      let pendingFinishedEvent: RunnerEvent | null = null;
       try {
         await mkdir(outputDir, { recursive: true });
+        if (sessionConfig.mode === 'persistent') {
+          await closeActiveInteractiveSessionIfOpen();
+        }
         const rawResult = await runner.executePlan({
           plan,
           testIds,
@@ -503,23 +536,23 @@ export const startLocalApiServer = async (
           session: sessionConfig,
           signal: record.abortController.signal,
           onEvent: (event) => {
-            const isFinal = event.type === 'run:finished';
-            publishEvent(record, event, isFinal);
+            if (event.type === 'run:finished') {
+              pendingFinishedEvent = event;
+              return;
+            }
+            publishEvent(record, event, false);
           },
         });
 
         await runner.generateReport({ run: rawResult, outputDir });
 
+        const finalEvent: RunnerEvent = pendingFinishedEvent ?? {
+          type: 'run:finished',
+          runId: record.runId,
+          result: rawResult,
+        };
         if (!record.finished) {
-          publishEvent(
-            record,
-            {
-              type: 'run:finished',
-              runId: record.runId,
-              result: rawResult,
-            },
-            true,
-          );
+          publishEvent(record, finalEvent, true);
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -726,10 +759,7 @@ export const startLocalApiServer = async (
           : undefined;
 
       try {
-        if (activeInteractiveSession !== null) {
-          await activeInteractiveSession.close();
-          activeInteractiveSession = null;
-        }
+        await closeActiveInteractiveSessionIfOpen();
         activeInteractiveSession = await runner.openInteractiveSession({
           profileDir: options.profileDir,
           ...(startUrl !== undefined ? { startUrl } : {}),
@@ -841,10 +871,7 @@ export const startLocalApiServer = async (
         record.subscribers.clear();
       }
 
-      if (activeInteractiveSession !== null) {
-        await activeInteractiveSession.close();
-        activeInteractiveSession = null;
-      }
+      await closeActiveInteractiveSessionIfOpen();
 
       if (runningMcpServer !== null) {
         await runningMcpServer.close();

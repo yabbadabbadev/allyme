@@ -29,9 +29,10 @@ Con la aplicación de escritorio `allyme` abierta, el servidor MCP (Streamable H
 
 ### 2. Conectar el cliente MCP
 
-- **Claude Code:** `claude mcp add --transport http allyme http://127.0.0.1:4173/mcp`
-- **Cursor / Claude Desktop (JSON HTTP):** `{ "mcpServers": { "allyme": { "url": "http://127.0.0.1:4173/mcp" } } }`
-- **Antigravity:** `{ "mcpServers": { "allyme": { "serverUrl": "http://127.0.0.1:4173/mcp" } } }`
+- **Claude Code (HTTP directo):** `claude mcp add --transport http allyme http://127.0.0.1:4173/mcp`
+- **Cursor (HTTP directo):** `{ "mcpServers": { "allyme": { "url": "http://127.0.0.1:4173/mcp" } } }`
+- **Antigravity (HTTP directo):** `{ "mcpServers": { "allyme": { "serverUrl": "http://127.0.0.1:4173/mcp" } } }`
+- **Claude Desktop (`claude_desktop_config.json`, vía puente local stdio→HTTP):** `{ "mcpServers": { "allyme": { "command": "npx", "args": ["-y", "mcp-remote", "http://127.0.0.1:4173/mcp"] } } }`
 
 ### 3. Herramientas MCP disponibles
 
@@ -48,9 +49,9 @@ Con la aplicación de escritorio `allyme` abierta, el servidor MCP (Streamable H
 
 1. Llama a `list_plans` para comprobar si ya existe un plan para la URL objetivo.
 2. Si creas o actualizas un plan, construye un objeto válido según `TestPlan` (`schemaVersion: 1`, `id`, `name`, `baseUrl`, `locale: 'es' | 'en'`, `tests` con pasos `navigate`, `click`, `fill`, `press`, `waitFor`, `axeCheck`) y guárdalo con `save_plan`.
-3. Ejecuta `run_plan` (opcionalmente filtrando `testIds`).
-4. Usa `summary`, `violations`, `htmlPath`, `markdownPath` y `videoAttachments` para redactar una explicación comprensible orientada a la persona usuaria (sin limitarte a trazas crudas de DOM/CSS).
-5. Si el sitio requiere autenticación (borrador/staging), pide a la persona usuaria pulsar **«Abrir sesión persistente»** en `allyme` e iniciar sesión manualmente en el navegador local. Nunca guardes credenciales en planes ni en Git.
+3. Si el sitio requiere autenticación (borrador/staging), pide a la persona usuaria pulsar **«Abrir sesión persistente»** en `allyme` e iniciar sesión manualmente en el navegador local antes de lanzar la ejecución. Nunca guardes credenciales en planes ni en Git.
+4. Ejecuta `run_plan` (opcionalmente filtrando `testIds`).
+5. Usa `summary`, `violations`, `htmlPath`, `markdownPath` y `videoAttachments` para redactar una explicación comprensible orientada a la persona usuaria (sin limitarte a trazas crudas de DOM/CSS).
 
 ## Restricciones obligatorias
 
@@ -68,7 +69,7 @@ Con la aplicación de escritorio `allyme` abierta, el servidor MCP (Streamable H
 - Sin _non-null assertions_ (`!`) ni directivas `@ts-ignore` / `@ts-expect-error`.
 - Imports de tipos separados con `import type` (`consistent-type-imports`).
 - Alias `@/` apuntando a `src/` dentro de cada paquete.
-- En paquetes con `"rewriteRelativeImportExtensions": true` (`core`, `mcp`, `ui`, `desktop`), usa extensiones `.ts` / `.tsx` en imports relativos. En `packages/contracts`, mantén `.js` bajo `moduleResolution: "NodeNext"`.
+- En paquetes con `"rewriteRelativeImportExtensions": true` (`core`, `mcp`, `desktop`), usa extensiones `.ts` en imports relativos. En `packages/ui`, `tsconfig.json` usa `"allowImportingTsExtensions": true` (modo no-emit con Vite) con extensiones `.ts` / `.tsx`. En `packages/contracts`, mantén `.js` bajo `moduleResolution: "NodeNext"`.
 
 ### React 19 (`packages/ui`)
 

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import type { Dirent } from 'node:fs';
-import { mkdir, readdir, stat } from 'node:fs/promises';
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
@@ -14,6 +14,13 @@ export type EnsureChromiumResult =
   | { ok: true; executablePath: string }
   | { ok: false; userMessage: string };
 
+interface ChromiumBinaries {
+  primaryPath: string | null;
+  headlessShellPath: string | null;
+}
+
+const MARKER_FILENAME = '.allyme-chromium-version';
+
 const PRIMARY_EXECUTABLE_NAMES = new Set([
   'chrome.exe',
   'Google Chrome for Testing',
@@ -21,7 +28,10 @@ const PRIMARY_EXECUTABLE_NAMES = new Set([
   'chrome',
 ]);
 
-const FALLBACK_EXECUTABLE_NAMES = new Set(['chrome-headless-shell.exe', 'chrome-headless-shell']);
+const HEADLESS_SHELL_EXECUTABLE_NAMES = new Set([
+  'chrome-headless-shell.exe',
+  'chrome-headless-shell',
+]);
 
 const NETWORK_ERROR_PATTERNS = [
   'enotfound',
@@ -82,8 +92,35 @@ const toUserFriendlyErrorMessage = (error: unknown): string => {
   return 'No se pudo completar la instalación del navegador Chromium. Puedes volver a intentarlo en unos segundos.';
 };
 
-const findChromiumExecutable = async (rootDir: string): Promise<string | null> => {
-  let fallbackMatch: string | null = null;
+const resolvePlaywrightPackage = (): { cliPath: string; version: string } => {
+  const require = createRequire(import.meta.url);
+  const playwrightPackageJson = require.resolve('playwright/package.json');
+  const packageMetadata = require(playwrightPackageJson) as { version?: unknown };
+  const version = typeof packageMetadata.version === 'string' ? packageMetadata.version : 'unknown';
+  return {
+    cliPath: join(dirname(playwrightPackageJson), 'cli.js'),
+    version,
+  };
+};
+
+const readMarkerVersion = async (browsersDir: string): Promise<string | null> => {
+  try {
+    const content = await readFile(join(browsersDir, MARKER_FILENAME), 'utf8');
+    const trimmed = content.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeMarkerVersion = async (browsersDir: string, version: string): Promise<void> => {
+  await mkdir(browsersDir, { recursive: true });
+  await writeFile(join(browsersDir, MARKER_FILENAME), `${version}\n`, 'utf8');
+};
+
+const findChromiumBinaries = async (rootDir: string): Promise<ChromiumBinaries> => {
+  let primaryPath: string | null = null;
+  let headlessShellPath: string | null = null;
   const queue: string[] = [rootDir];
 
   while (queue.length > 0) {
@@ -112,37 +149,35 @@ const findChromiumExecutable = async (rootDir: string): Promise<string | null> =
         continue;
       }
 
-      if (PRIMARY_EXECUTABLE_NAMES.has(entry.name)) {
+      if (primaryPath === null && PRIMARY_EXECUTABLE_NAMES.has(entry.name)) {
         const info = await stat(fullPath).catch(() => null);
         if (info?.isFile()) {
-          return fullPath;
+          primaryPath = fullPath;
         }
       }
 
-      if (fallbackMatch === null && FALLBACK_EXECUTABLE_NAMES.has(entry.name)) {
+      if (headlessShellPath === null && HEADLESS_SHELL_EXECUTABLE_NAMES.has(entry.name)) {
         const info = await stat(fullPath).catch(() => null);
         if (info?.isFile()) {
-          fallbackMatch = fullPath;
+          headlessShellPath = fullPath;
         }
+      }
+
+      if (primaryPath !== null && headlessShellPath !== null) {
+        return { primaryPath, headlessShellPath };
       }
     }
   }
 
-  return fallbackMatch;
-};
-
-const resolvePlaywrightCliPath = (): string => {
-  const require = createRequire(import.meta.url);
-  const playwrightPackageJson = require.resolve('playwright/package.json');
-  return join(dirname(playwrightPackageJson), 'cli.js');
+  return { primaryPath, headlessShellPath };
 };
 
 const runDefaultInstaller = async (
   browsersDir: string,
+  cliPath: string,
   onProgress?: (pct: number, message: string) => void,
 ): Promise<void> => {
   await mkdir(browsersDir, { recursive: true });
-  const cliPath = resolvePlaywrightCliPath();
 
   await new Promise<void>((resolve, reject) => {
     const child = spawn(process.execPath, [cliPath, 'install', 'chromium'], {
@@ -195,12 +230,19 @@ export const ensureChromiumInstalled = async (
   options: EnsureChromiumOptions,
 ): Promise<EnsureChromiumResult> => {
   const { browsersDir, onProgress, installer } = options;
+  const { cliPath, version: expectedVersion } = resolvePlaywrightPackage();
 
   onProgress?.(0, 'Comprobando navegador Chromium…');
-  const existing = await findChromiumExecutable(browsersDir);
-  if (existing !== null) {
+  const existingMarker = await readMarkerVersion(browsersDir);
+  const existingBinaries = await findChromiumBinaries(browsersDir);
+
+  if (
+    existingMarker === expectedVersion &&
+    existingBinaries.primaryPath !== null &&
+    existingBinaries.headlessShellPath !== null
+  ) {
     onProgress?.(100, 'Navegador Chromium disponible.');
-    return { ok: true, executablePath: existing };
+    return { ok: true, executablePath: existingBinaries.primaryPath };
   }
 
   onProgress?.(10, 'Descargando navegador Chromium por primera vez…');
@@ -209,7 +251,7 @@ export const ensureChromiumInstalled = async (
     if (installer) {
       await installer();
     } else {
-      await runDefaultInstaller(browsersDir, onProgress);
+      await runDefaultInstaller(browsersDir, cliPath, onProgress);
     }
   } catch (error) {
     return {
@@ -218,15 +260,16 @@ export const ensureChromiumInstalled = async (
     };
   }
 
-  const installed = await findChromiumExecutable(browsersDir);
-  if (installed === null) {
+  const installedBinaries = await findChromiumBinaries(browsersDir);
+  if (installedBinaries.primaryPath === null || installedBinaries.headlessShellPath === null) {
     return {
       ok: false,
       userMessage:
-        'La descarga finalizó, pero no se encontró el ejecutable de Chromium en la carpeta esperada. Vuelve a intentarlo.',
+        'La descarga finalizó, pero no se encontraron todos los archivos necesarios de Chromium en la carpeta esperada. Vuelve a intentarlo.',
     };
   }
 
+  await writeMarkerVersion(browsersDir, expectedVersion);
   onProgress?.(100, 'Navegador Chromium listo.');
-  return { ok: true, executablePath: installed };
+  return { ok: true, executablePath: installedBinaries.primaryPath };
 };

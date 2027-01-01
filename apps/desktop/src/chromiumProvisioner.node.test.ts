@@ -1,9 +1,15 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ensureChromiumInstalled } from './chromiumProvisioner.ts';
 
+const require = createRequire(import.meta.url);
+const installedPlaywrightVersion = (require('playwright/package.json') as { version: string })
+  .version;
+
+const MARKER_FILE = '.allyme-chromium-version';
 const tempDirs: string[] = [];
 
 const createTempDir = async (): Promise<string> => {
@@ -19,18 +25,37 @@ const createFakeExecutable = async (browsersDir: string, segments: string[]): Pr
   return executablePath;
 };
 
+const writeVersionMarker = async (
+  browsersDir: string,
+  version: string = installedPlaywrightVersion,
+): Promise<void> => {
+  await mkdir(browsersDir, { recursive: true });
+  await writeFile(join(browsersDir, MARKER_FILE), `${version}\n`, 'utf8');
+};
+
+const createWindowsBinaries = async (browsersDir: string): Promise<string> => {
+  const primaryPath = await createFakeExecutable(browsersDir, [
+    'chromium-1234',
+    'chrome-win64',
+    'chrome.exe',
+  ]);
+  await createFakeExecutable(browsersDir, [
+    'chromium_headless_shell-1234',
+    'chrome-headless-shell-win64',
+    'chrome-headless-shell.exe',
+  ]);
+  return primaryPath;
+};
+
 afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
 describe('ensureChromiumInstalled', () => {
-  it('returns existing Chromium binary without calling installer', async () => {
+  it('returns existing Chromium binaries without calling installer when marker matches', async () => {
     const browsersDir = await createTempDir();
-    const expectedPath = await createFakeExecutable(browsersDir, [
-      'chromium-1234',
-      'chrome-win64',
-      'chrome.exe',
-    ]);
+    const expectedPath = await createWindowsBinaries(browsersDir);
+    await writeVersionMarker(browsersDir);
     const installer = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
     const progressEvents: Array<{ pct: number; message: string }> = [];
 
@@ -47,7 +72,67 @@ describe('ensureChromiumInstalled', () => {
     expect(progressEvents.some((event) => event.pct === 100)).toBe(true);
   });
 
-  it('invokes installer and reports progress when Chromium is missing', async () => {
+  it('reinstalls when version marker is missing even if binaries exist', async () => {
+    const browsersDir = await createTempDir();
+    const expectedPath = await createWindowsBinaries(browsersDir);
+    const installer = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+
+    const result = await ensureChromiumInstalled({
+      browsersDir,
+      installer,
+    });
+
+    expect(result).toEqual({ ok: true, executablePath: expectedPath });
+    expect(installer).toHaveBeenCalledTimes(1);
+    expect((await readFile(join(browsersDir, MARKER_FILE), 'utf8')).trim()).toBe(
+      installedPlaywrightVersion,
+    );
+  });
+
+  it('reinstalls when version marker does not match current Playwright version', async () => {
+    const browsersDir = await createTempDir();
+    const expectedPath = await createWindowsBinaries(browsersDir);
+    await writeVersionMarker(browsersDir, '0.0.1');
+    const installer = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+
+    const result = await ensureChromiumInstalled({
+      browsersDir,
+      installer,
+    });
+
+    expect(result).toEqual({ ok: true, executablePath: expectedPath });
+    expect(installer).toHaveBeenCalledTimes(1);
+    expect((await readFile(join(browsersDir, MARKER_FILE), 'utf8')).trim()).toBe(
+      installedPlaywrightVersion,
+    );
+  });
+
+  it('reinstalls when headless shell binary is missing despite matching marker', async () => {
+    const browsersDir = await createTempDir();
+    const expectedPath = await createFakeExecutable(browsersDir, [
+      'chromium-1234',
+      'chrome-win64',
+      'chrome.exe',
+    ]);
+    await writeVersionMarker(browsersDir);
+    const installer = vi.fn<() => Promise<void>>().mockImplementation(async () => {
+      await createFakeExecutable(browsersDir, [
+        'chromium_headless_shell-1234',
+        'chrome-headless-shell-win64',
+        'chrome-headless-shell.exe',
+      ]);
+    });
+
+    const result = await ensureChromiumInstalled({
+      browsersDir,
+      installer,
+    });
+
+    expect(result).toEqual({ ok: true, executablePath: expectedPath });
+    expect(installer).toHaveBeenCalledTimes(1);
+  });
+
+  it('invokes installer, reports progress, and writes marker when Chromium is missing', async () => {
     const browsersDir = await createTempDir();
     const expectedPath = join(
       browsersDir,
@@ -69,6 +154,11 @@ describe('ensureChromiumInstalled', () => {
         'MacOS',
         'Google Chrome for Testing',
       ]);
+      await createFakeExecutable(browsersDir, [
+        'chromium_headless_shell-1234',
+        'chrome-headless-shell-mac-arm64',
+        'chrome-headless-shell',
+      ]);
     });
 
     const result = await ensureChromiumInstalled({
@@ -83,6 +173,9 @@ describe('ensureChromiumInstalled', () => {
     expect(installer).toHaveBeenCalledTimes(1);
     expect(progressEvents.length).toBeGreaterThanOrEqual(2);
     expect(progressEvents.at(-1)?.pct).toBe(100);
+    expect((await readFile(join(browsersDir, MARKER_FILE), 'utf8')).trim()).toBe(
+      installedPlaywrightVersion,
+    );
   });
 
   it('returns clear Spanish userMessage without raw stack trace on network failure', async () => {
@@ -127,13 +220,15 @@ describe('ensureChromiumInstalled', () => {
     }
   });
 
-  it('returns clear error and allows retry when installer finishes without binary', async () => {
+  it('returns clear error and allows retry when installer finishes without required binaries', async () => {
     const browsersDir = await createTempDir();
-    const emptyInstaller = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const partialInstaller = vi.fn<() => Promise<void>>().mockImplementation(async () => {
+      await createFakeExecutable(browsersDir, ['chromium-1234', 'chrome-linux', 'chrome']);
+    });
 
     const firstAttempt = await ensureChromiumInstalled({
       browsersDir,
-      installer: emptyInstaller,
+      installer: partialInstaller,
     });
 
     expect(firstAttempt.ok).toBe(false);
@@ -143,7 +238,11 @@ describe('ensureChromiumInstalled', () => {
 
     const expectedPath = join(browsersDir, 'chromium-1234', 'chrome-linux', 'chrome');
     const retryInstaller = vi.fn<() => Promise<void>>().mockImplementation(async () => {
-      await createFakeExecutable(browsersDir, ['chromium-1234', 'chrome-linux', 'chrome']);
+      await createFakeExecutable(browsersDir, [
+        'chromium_headless_shell-1234',
+        'chrome-headless-shell-linux64',
+        'chrome-headless-shell',
+      ]);
     });
 
     const secondAttempt = await ensureChromiumInstalled({
@@ -153,5 +252,8 @@ describe('ensureChromiumInstalled', () => {
 
     expect(secondAttempt).toEqual({ ok: true, executablePath: expectedPath });
     expect(retryInstaller).toHaveBeenCalledTimes(1);
+    expect((await readFile(join(browsersDir, MARKER_FILE), 'utf8')).trim()).toBe(
+      installedPlaywrightVersion,
+    );
   });
 });
