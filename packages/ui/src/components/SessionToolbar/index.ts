@@ -1,1 +1,1 @@
-export { SessionToolbar } from './SessionToolbar.js';
+export { SessionToolbar } from './SessionToolbar.tsx';

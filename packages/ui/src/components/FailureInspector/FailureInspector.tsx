@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import type { ChangeEvent, CSSProperties, ReactElement } from 'react';
 import type { A11yImpact, A11yViolation, StepStatus, TestCaseStatus } from '@allyme/contracts';
-import { useRunner } from '@/context/RunnerContext/index.js';
+import { useRunner } from '@/context/RunnerContext/index.ts';
 import './FailureInspector.css';
 
-// DEC-002: Explicaciones localizadas de axe-core + evidencia visual antes/después sin LLM embebido.
 type CompareMode = 'slider' | 'side-by-side';
 
 const IMPACT_LABELS: Record<A11yImpact, string> = {

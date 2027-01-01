@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ChangeEvent, ReactElement } from 'react';
-import { useRunner } from '@/context/RunnerContext/index.js';
+import { useRunner } from '@/context/RunnerContext/index.ts';
 import './SessionToolbar.css';
 
 export const SessionToolbar = (): ReactElement => {

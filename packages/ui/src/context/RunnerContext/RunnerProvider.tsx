@@ -7,10 +7,10 @@ import {
   startRun as requestStartRun,
   stopRun as requestStopRun,
   subscribeRunEvents,
-} from '@/api/runnerClient.js';
-import type { SessionMode } from '@/api/runnerClient.js';
-import { RunnerContext } from '@/context/RunnerContext/context.js';
-import type { RunnerContextValue, UiRunStatus } from '@/context/RunnerContext/context.js';
+} from '@/api/runnerClient.ts';
+import type { SessionMode } from '@/api/runnerClient.ts';
+import { RunnerContext } from '@/context/RunnerContext/context.ts';
+import type { RunnerContextValue, UiRunStatus } from '@/context/RunnerContext/context.ts';
 
 interface RunnerProviderProps {
   children: ReactNode;

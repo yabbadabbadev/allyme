@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
-import { useRunner } from '@/context/RunnerContext/index.js';
-import type { UiRunStatus } from '@/context/RunnerContext/index.js';
+import { useRunner } from '@/context/RunnerContext/index.ts';
+import type { UiRunStatus } from '@/context/RunnerContext/index.ts';
 import './PlaybackControls.css';
 
 const STATUS_LABELS: Record<UiRunStatus, string> = {

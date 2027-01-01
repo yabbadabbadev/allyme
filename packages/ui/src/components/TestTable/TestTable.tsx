@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import type { TestCaseStatus } from '@allyme/contracts';
-import { useRunner } from '@/context/RunnerContext/index.js';
+import { useRunner } from '@/context/RunnerContext/index.ts';
 import './TestTable.css';
 
 const CASE_STATUS_LABELS: Record<TestCaseStatus, string> = {

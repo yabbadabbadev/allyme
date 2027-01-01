@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { TestCaseResult, TestPlan, TestRunStatus } from '@allyme/contracts';
-import type { SessionMode } from '@/api/runnerClient.js';
+import type { SessionMode } from '@/api/runnerClient.ts';
 
 export type UiRunStatus = 'idle' | TestRunStatus;
 

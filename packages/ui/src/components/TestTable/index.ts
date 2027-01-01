@@ -1,1 +1,1 @@
-export { TestTable } from './TestTable.js';
+export { TestTable } from './TestTable.tsx';

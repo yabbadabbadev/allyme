@@ -6,7 +6,7 @@ import { HttpResponse, http } from 'msw';
 import type { HttpHandler } from 'msw';
 import { expect } from 'vitest';
 import type { RenderResult } from 'vitest-browser-react';
-import { App } from '@/App.js';
+import { App } from '@/App.tsx';
 import {
   buildRunEvents,
   createSseStream,
@@ -14,7 +14,7 @@ import {
   defaultPlans,
   defaultRunResult,
   encodeSseEvent,
-} from '@/mocks/handlers.js';
+} from '@/mocks/handlers.ts';
 
 export interface MountAppOptions {
   plans?: TestPlan[];

@@ -1,9 +1,9 @@
 import type { ReactElement } from 'react';
-import { FailureInspector } from '@/components/FailureInspector/index.js';
-import { PlaybackControls } from '@/components/PlaybackControls/index.js';
-import { SessionToolbar } from '@/components/SessionToolbar/index.js';
-import { TestTable } from '@/components/TestTable/index.js';
-import { RunnerProvider, useRunner } from '@/context/RunnerContext/index.js';
+import { FailureInspector } from '@/components/FailureInspector/index.ts';
+import { PlaybackControls } from '@/components/PlaybackControls/index.ts';
+import { SessionToolbar } from '@/components/SessionToolbar/index.ts';
+import { TestTable } from '@/components/TestTable/index.ts';
+import { RunnerProvider, useRunner } from '@/context/RunnerContext/index.ts';
 import './App.css';
 
 const RunnerShell = (): ReactElement => {

@@ -1,1 +1,1 @@
-export { FailureInspector } from './FailureInspector.js';
+export { FailureInspector } from './FailureInspector.tsx';

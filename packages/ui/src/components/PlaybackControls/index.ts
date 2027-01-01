@@ -1,1 +1,1 @@
-export { PlaybackControls } from './PlaybackControls.js';
+export { PlaybackControls } from './PlaybackControls.tsx';

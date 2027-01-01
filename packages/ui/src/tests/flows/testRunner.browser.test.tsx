@@ -15,8 +15,8 @@ import {
   selectSessionMode,
   selectTestRow,
   switchCompareMode,
-} from '@/tests/flows/helpers.js';
-import { defaultMcpUrl } from '@/mocks/handlers.js';
+} from '@/tests/flows/helpers.ts';
+import { defaultMcpUrl } from '@/mocks/handlers.ts';
 
 describe('Flujo principal del runner de accesibilidad', () => {
   it('carga la tabla de tests, ejecuta con Reproducir y muestra evidencia WCAG, comparativa y vídeo', async () => {

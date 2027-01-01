@@ -1,6 +1,5 @@
 import type { RunnerEvent, TestPlan, TestRunResult } from '@allyme/contracts';
 
-// DEC-001: Cliente HTTP/SSE desacoplado de Electron para funcionar contra cualquier backend local.
 export type SessionMode = 'ephemeral' | 'persistent';
 
 export interface PlansPayload {
