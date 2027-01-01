@@ -1,0 +1,25 @@
+{
+  "name": "@allyme/core",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    "./runner": {
+      "types": "./dist/runner/index.d.ts",
+      "default": "./dist/runner/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "@allyme/contracts": "0.1.0",
+    "@axe-core/playwright": "^4.14.1",
+    "axe-core": "^4.14.1",
+    "playwright": "^1.66.1"
+  }
+}
