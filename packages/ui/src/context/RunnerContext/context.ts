@@ -1,0 +1,60 @@
+import { createContext, useContext } from 'react';
+import type { TestCaseResult, TestPlan, TestRunStatus } from '@allyme/contracts';
+import type { SessionMode } from '@/api/runnerClient.js';
+
+export type UiRunStatus = 'idle' | TestRunStatus;
+
+export interface RunnerState {
+  plans: TestPlan[];
+  selectedPlanId: string | null;
+  selectedPlan: TestPlan | null;
+  mcpUrl: string;
+  sessionMode: SessionMode;
+  sessionMessage: string | null;
+  runStatus: UiRunStatus;
+  activeRunId: string | null;
+  testResults: TestCaseResult[];
+  selectedTestId: string | null;
+  selectedStepIndex: number;
+  durationMs: number;
+  errorMessage: string | null;
+}
+
+export interface RunnerActions {
+  selectPlan: (planId: string) => void;
+  selectTest: (testId: string) => void;
+  selectStep: (stepIndex: number) => void;
+  startRun: (testIds?: string[]) => Promise<void>;
+  stopRun: () => Promise<void>;
+  rewindStep: () => void;
+  previousStep: () => void;
+  nextStep: () => void;
+  setSessionMode: (mode: SessionMode) => void;
+  openSession: () => Promise<void>;
+}
+
+export interface RunnerMeta {
+  isLoading: boolean;
+  isRunning: boolean;
+  isStopping: boolean;
+  isOpeningSession: boolean;
+  canRewind: boolean;
+  canPreviousStep: boolean;
+  canNextStep: boolean;
+}
+
+export interface RunnerContextValue {
+  state: RunnerState;
+  actions: RunnerActions;
+  meta: RunnerMeta;
+}
+
+export const RunnerContext = createContext<RunnerContextValue | null>(null);
+
+export function useRunner(): RunnerContextValue {
+  const context = useContext(RunnerContext);
+  if (!context) {
+    throw new Error('useRunner debe utilizarse dentro de un RunnerProvider.');
+  }
+  return context;
+}

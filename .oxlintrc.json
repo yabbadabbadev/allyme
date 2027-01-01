@@ -11,6 +11,12 @@
   },
   "rules": {
     "no-console": "off",
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": ["**/*.css"]
+      }
+    ],
     "typescript/no-explicit-any": "error",
     "typescript/consistent-type-imports": [
       "error",

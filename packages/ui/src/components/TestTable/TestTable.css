@@ -1,0 +1,187 @@
+.test-table-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.625rem;
+  overflow: hidden;
+}
+
+.test-table-panel__header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.875rem 1rem;
+  background-color: var(--color-surface-subtle);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.test-table-panel__title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.test-table-panel__url {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.test-table-panel__scroll {
+  overflow-x: auto;
+}
+
+.test-table-panel__empty {
+  margin: 0;
+  padding: 2rem 1rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.test-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.test-table thead th {
+  padding: 0.6rem 0.6rem;
+  text-align: left;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  background-color: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.test-table__col-status {
+  width: 5.5rem;
+}
+
+.test-table__col-issues {
+  width: 5.5rem;
+}
+
+.test-table__col-duration {
+  width: 4.5rem;
+}
+
+.test-table__col-action {
+  width: 2.5rem;
+}
+
+.test-table__row {
+  border-bottom: 1px solid var(--color-border);
+  transition: background-color 120ms ease;
+}
+
+.test-table__row:last-child {
+  border-bottom: none;
+}
+
+.test-table__row:hover {
+  background-color: var(--color-surface-subtle);
+}
+
+.test-table__row--selected {
+  background-color: var(--color-primary-soft);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.test-table__row--selected:hover {
+  background-color: var(--color-primary-soft);
+}
+
+.test-table tbody td {
+  padding: 0.65rem 0.6rem;
+  vertical-align: top;
+}
+
+.test-table__select-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  font-family: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.test-table__name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.test-table__description {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--color-text-muted);
+}
+
+.test-table__issues {
+  font-variant-numeric: tabular-nums;
+}
+
+.test-table__issue-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--color-failed);
+  background-color: var(--color-failed-bg);
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.test-table__issue-none {
+  font-weight: 600;
+  color: var(--color-passed);
+}
+
+.test-table__issue-muted {
+  color: var(--color-text-muted);
+}
+
+.test-table__duration {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.test-table__run-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--color-primary);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.test-table__run-btn:hover:not(:disabled) {
+  background-color: var(--color-primary-soft);
+  border-color: var(--color-primary-border);
+}
+
+.test-table__run-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
