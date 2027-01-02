@@ -105,17 +105,17 @@ export const ReportMenu = (): ReactElement => {
           aria-label="Abrir informe"
           title="Abrir último informe en el navegador"
         >
-          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
             <path
               d="M4.25 2.5h4.8L12.5 5.95v7.55a1 1 0 0 1-1 1h-7.25a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1Z"
               stroke="currentColor"
-              strokeWidth="1.4"
+              strokeWidth="1.5"
               strokeLinejoin="round"
             />
             <path
               d="M9 2.75v3.25h3.25"
               stroke="currentColor"
-              strokeWidth="1.3"
+              strokeWidth="1.5"
               strokeLinejoin="round"
             />
           </svg>
@@ -132,11 +132,11 @@ export const ReportMenu = (): ReactElement => {
           aria-label="Más opciones de informe"
           title="Más opciones de informe"
         >
-          <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
             <path
               d="M4.25 6.25 8 10l3.75-3.75"
               stroke="currentColor"
-              strokeWidth="1.6"
+              strokeWidth="1.5"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -158,11 +158,11 @@ export const ReportMenu = (): ReactElement => {
             role="menuitem"
             onClick={() => void handleOpenFolder()}
           >
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
               <path
                 d="M2.25 4.25a1 1 0 0 1 1-1h2.9l1.2 1.5h5.4a1 1 0 0 1 1 1v6.25a1 1 0 0 1-1 1H3.25a1 1 0 0 1-1-1V4.25Z"
                 stroke="currentColor"
-                strokeWidth="1.4"
+                strokeWidth="1.5"
                 strokeLinejoin="round"
               />
             </svg>
@@ -178,7 +178,7 @@ export const ReportMenu = (): ReactElement => {
             onClick={() => void handleCopySummary()}
             disabled={isSummaryDisabled}
           >
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
               <rect
                 x="5.5"
                 y="5"
@@ -186,12 +186,12 @@ export const ReportMenu = (): ReactElement => {
                 height="8.5"
                 rx="1.25"
                 stroke="currentColor"
-                strokeWidth="1.35"
+                strokeWidth="1.5"
               />
               <path
                 d="M10.5 5V3.75a1.25 1.25 0 0 0-1.25-1.25H4A1.25 1.25 0 0 0 2.75 3.75v6A1.25 1.25 0 0 0 4 11h1.5"
                 stroke="currentColor"
-                strokeWidth="1.35"
+                strokeWidth="1.5"
                 strokeLinecap="round"
               />
             </svg>
@@ -205,11 +205,11 @@ export const ReportMenu = (): ReactElement => {
             onClick={() => void handleDownloadSummary()}
             disabled={isSummaryDisabled}
           >
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
               <path
                 d="M8 2.5v7.5m0 0-3-3m3 3 3-3M3 12.75h10"
                 stroke="currentColor"
-                strokeWidth="1.4"
+                strokeWidth="1.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -255,11 +255,11 @@ export const ReportMenu = (): ReactElement => {
               onClick={() => setIsConfirmingCleanup(true)}
               disabled={meta.isCleaningReports}
             >
-              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
                 <path
                   d="M3.25 4.5h9.5M6.25 4.5v-1a.75.75 0 0 1 .75-.75h2a.75.75 0 0 1 .75.75v1M4.75 4.5l.5 8a1 1 0 0 0 1 .94h3.5a1 1 0 0 0 1-.94l.5-8"
                   stroke="currentColor"
-                  strokeWidth="1.4"
+                  strokeWidth="1.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
