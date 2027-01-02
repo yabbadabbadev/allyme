@@ -1,96 +1,25 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { ReactElement } from 'react';
-import { fetchAgentSummaryMarkdown } from '@/api/runnerClient.ts';
 import { useRunner } from '@/context/RunnerContext/index.ts';
 import { useDismissablePopover } from '@/hooks/useDismissablePopover.ts';
-import {
-  buildAgentSummaryFilename,
-  copyMarkdownToClipboard,
-  triggerMarkdownDownload,
-} from '@/utils/agentSummary.ts';
 import './ReportMenu.css';
-
-interface SummaryCacheEntry {
-  runId: string;
-  markdown: string;
-}
 
 export const ReportMenu = (): ReactElement => {
   const { state, actions, meta } = useRunner();
   const [isConfirmingCleanup, setIsConfirmingCleanup] = useState<boolean>(false);
-  const [isExportingSummary, setIsExportingSummary] = useState<boolean>(false);
-  const summaryCacheRef = useRef<SummaryCacheEntry | null>(null);
 
   const popover = useDismissablePopover({
     onClose: () => setIsConfirmingCleanup(false),
   });
-
-  const reportRunId =
-    state.latestReportRunId ??
-    (state.activeRunId && state.runStatus !== 'idle' && state.runStatus !== 'running'
-      ? state.activeRunId
-      : null);
-
-  const isSummaryDisabled = reportRunId === null || isExportingSummary;
-
-  const loadSummary = async (runId: string): Promise<string> => {
-    if (summaryCacheRef.current?.runId === runId) {
-      return summaryCacheRef.current.markdown;
-    }
-    const markdown = await fetchAgentSummaryMarkdown(runId);
-    summaryCacheRef.current = { runId, markdown };
-    return markdown;
-  };
 
   const handleOpenFolder = async (): Promise<void> => {
     popover.close(false);
     await actions.openReportsFolder();
   };
 
-  const handleCopySummary = async (): Promise<void> => {
-    if (!reportRunId || isExportingSummary) {
-      return;
-    }
-
-    setIsExportingSummary(true);
-    popover.close(false);
-    try {
-      const markdown = await loadSummary(reportRunId);
-      const copied = await copyMarkdownToClipboard(markdown);
-      if (copied) {
-        actions.showNotice('Copiado al portapapeles', 'success');
-      } else {
-        actions.showNotice('No se pudo copiar el resumen Markdown.', 'error');
-      }
-    } catch {
-      actions.showNotice('No se pudo cargar el resumen Markdown.', 'error');
-    } finally {
-      setIsExportingSummary(false);
-    }
-  };
-
-  const handleDownloadSummary = async (): Promise<void> => {
-    if (!reportRunId || isExportingSummary) {
-      return;
-    }
-
-    setIsExportingSummary(true);
-    popover.close(false);
-    try {
-      const markdown = await loadSummary(reportRunId);
-      triggerMarkdownDownload(markdown, buildAgentSummaryFilename(reportRunId));
-      actions.showNotice('Resumen descargado', 'success');
-    } catch {
-      actions.showNotice('No se pudo cargar el resumen Markdown.', 'error');
-    } finally {
-      setIsExportingSummary(false);
-    }
-  };
-
   const handleConfirmCleanup = async (): Promise<void> => {
     setIsConfirmingCleanup(false);
     popover.close(false);
-    summaryCacheRef.current = null;
     await actions.cleanupReports();
   };
 
@@ -167,54 +96,6 @@ export const ReportMenu = (): ReactElement => {
               />
             </svg>
             <span>Abrir carpeta</span>
-          </button>
-
-          <div className="toolbar-popover__divider" role="separator" />
-
-          <button
-            type="button"
-            className="report-menu__item"
-            role="menuitem"
-            onClick={() => void handleCopySummary()}
-            disabled={isSummaryDisabled}
-          >
-            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
-              <rect
-                x="5.5"
-                y="5"
-                width="7.75"
-                height="8.5"
-                rx="1.25"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              />
-              <path
-                d="M10.5 5V3.75a1.25 1.25 0 0 0-1.25-1.25H4A1.25 1.25 0 0 0 2.75 3.75v6A1.25 1.25 0 0 0 4 11h1.5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span>Copiar resumen MD</span>
-          </button>
-
-          <button
-            type="button"
-            className="report-menu__item"
-            role="menuitem"
-            onClick={() => void handleDownloadSummary()}
-            disabled={isSummaryDisabled}
-          >
-            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
-              <path
-                d="M8 2.5v7.5m0 0-3-3m3 3 3-3M3 12.75h10"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span>Descargar .md</span>
           </button>
 
           <div className="toolbar-popover__divider" role="separator" />

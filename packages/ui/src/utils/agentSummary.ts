@@ -1,7 +1,23 @@
-export function buildAgentSummaryFilename(runId: string): string {
-  const safeId = runId.replaceAll(/[^a-zA-Z0-9._-]/g, '-').replaceAll(/-+/g, '-');
-  const trimmed = safeId.replace(/^-+|-+$/g, '');
-  return trimmed.length > 0 ? `allyme-resumen-${trimmed}.md` : 'agent-summary.md';
+function sanitizeFilenameSegment(value: string): string {
+  return value
+    .replaceAll(/[^a-zA-Z0-9._-]/g, '-')
+    .replaceAll(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function buildTestAgentSummaryFilename(runId: string, testId: string): string {
+  const safeTestId = sanitizeFilenameSegment(testId);
+  const safeRunId = sanitizeFilenameSegment(runId);
+  if (safeTestId.length > 0 && safeRunId.length > 0) {
+    return `allyme-resumen-${safeTestId}-${safeRunId}.md`;
+  }
+  if (safeTestId.length > 0) {
+    return `allyme-resumen-${safeTestId}.md`;
+  }
+  if (safeRunId.length > 0) {
+    return `allyme-resumen-${safeRunId}.md`;
+  }
+  return 'agent-summary.md';
 }
 
 function fallbackCopyText(text: string): boolean {

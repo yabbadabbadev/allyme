@@ -395,6 +395,20 @@ export const handlers: HttpHandler[] = [
     return HttpResponse.json({ ok: true });
   }),
 
+  http.get('/api/artifacts/:runId/tests/:testId/agent-summary.md', ({ params }) => {
+    const runId = String(params.runId ?? '');
+    const testId = String(params.testId ?? '');
+    const markdown = `# Resumen para agente: ${testId}
+
+- **Ejecución:** \`${runId}\`
+- **Test:** \`${testId}\`
+`;
+    return new HttpResponse(markdown, {
+      status: 200,
+      headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+    });
+  }),
+
   http.get('/api/artifacts/:runId/agent-summary.md', () => {
     return new HttpResponse(defaultAgentSummaryMarkdown, {
       status: 200,

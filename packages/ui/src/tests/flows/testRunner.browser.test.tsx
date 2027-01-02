@@ -23,13 +23,7 @@ import {
   selectTestRow,
   switchCompareMode,
 } from '@/tests/flows/helpers.ts';
-import {
-  buildRunEvents,
-  defaultAgentSummaryMarkdown,
-  defaultMcpUrl,
-  defaultPlans,
-  defaultSettings,
-} from '@/mocks/handlers.ts';
+import { buildRunEvents, defaultMcpUrl, defaultPlans, defaultSettings } from '@/mocks/handlers.ts';
 
 describe('Flujo principal del runner de accesibilidad', () => {
   it('carga la tabla de tests, ejecuta con Reproducir y muestra evidencia WCAG, comparativa y vídeo', async () => {
@@ -583,15 +577,18 @@ describe('Flujo principal del runner de accesibilidad', () => {
     await expect.network().toHaveNoUnhandledRequests();
   });
 
-  it('habilita Copiar resumen MD y Descargar .md al terminar una ejecución y confirma la acción', async () => {
+  it('exporta el resumen Markdown por test desde la cabecera del inspector y lo retira del menú Informe', async () => {
     const screen = await mountRunnerApp({
       network: [
         ...createCompletedRunHandlers(),
-        http.get('/api/artifacts/:runId/agent-summary.md', () => {
-          return new HttpResponse(defaultAgentSummaryMarkdown, {
-            status: 200,
-            headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
-          });
+        http.get('/api/artifacts/:runId/tests/:testId/agent-summary.md', ({ params }) => {
+          return new HttpResponse(
+            `# Resumen por test\n\n- **Ejecución:** \`${String(params.runId)}\`\n- **Test:** \`${String(params.testId)}\`\n`,
+            {
+              status: 200,
+              headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+            },
+          );
         }),
       ],
     });
@@ -601,34 +598,52 @@ describe('Flujo principal del runner de accesibilidad', () => {
     await openReportMenu(screen);
     await expect
       .element(screen.getByRole('menuitem', { name: /copiar resumen md/i }))
-      .toBeDisabled();
-    await expect.element(screen.getByRole('menuitem', { name: /descargar \.md/i })).toBeDisabled();
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole('menuitem', { name: /descargar \.md/i }))
+      .not.toBeInTheDocument();
+    await expect.element(screen.getByRole('menuitem', { name: /abrir carpeta/i })).toBeVisible();
+    await expect
+      .element(screen.getByRole('menuitem', { name: /limpiar historial/i }))
+      .toBeVisible();
     await userEvent.keyboard('{Escape}');
+
+    const mdGroup = screen.getByRole('group', { name: /resumen markdown del test/i });
+    await expect.element(mdGroup.getByRole('button', { name: /copiar md/i })).toBeDisabled();
+    await expect.element(mdGroup.getByRole('button', { name: /descargar \.md/i })).toBeDisabled();
 
     await clickPlay(screen);
     await expect.element(screen.getByText('Fallido').first()).toBeVisible();
 
-    await openReportMenu(screen);
-    const copyItem = screen.getByRole('menuitem', { name: /copiar resumen md/i });
-    await expect.element(copyItem).toBeEnabled();
-    await copyItem.click();
-    await expect(get('/api/artifacts/run-1/agent-summary.md')).toHaveBeenRequested();
+    const copyBtn = mdGroup.getByRole('button', { name: /copiar md/i });
+    const downloadBtn = mdGroup.getByRole('button', { name: /descargar \.md/i });
+    await expect.element(copyBtn).toBeEnabled();
+    await expect.element(downloadBtn).toBeEnabled();
+
+    await copyBtn.click();
+    await expect(
+      get('/api/artifacts/run-1/tests/test-portada-contraste/agent-summary.md'),
+    ).toHaveBeenRequested();
     await expect.element(screen.getByRole('status')).toHaveTextContent('Copiado al portapapeles');
 
-    await openReportMenu(screen);
-    const downloadItem = screen.getByRole('menuitem', { name: /descargar \.md/i });
-    await expect.element(downloadItem).toBeEnabled();
-    await downloadItem.click();
+    await downloadBtn.click();
     await expect.element(screen.getByRole('status')).toHaveTextContent('Resumen descargado');
+
+    await selectTestRow(screen, 'Envío del formulario de contacto');
+    await mdGroup.getByRole('button', { name: /copiar md/i }).click();
+    await expect(
+      get('/api/artifacts/run-1/tests/test-formulario-contacto/agent-summary.md'),
+    ).toHaveBeenRequested();
+    await expect.element(screen.getByRole('status')).toHaveTextContent('Copiado al portapapeles');
 
     await expect.network().toHaveNoUnhandledRequests();
   });
 
-  it('muestra un aviso accesible si agent-summary.md no está disponible', async () => {
+  it('muestra un aviso accesible si el resumen Markdown del test no está disponible', async () => {
     const screen = await mountRunnerApp({
       network: [
         ...createCompletedRunHandlers(),
-        http.get('/api/artifacts/:runId/agent-summary.md', () => {
+        http.get('/api/artifacts/:runId/tests/:testId/agent-summary.md', () => {
           return HttpResponse.json({ message: 'No encontrado' }, { status: 404 });
         }),
       ],
@@ -637,14 +652,58 @@ describe('Flujo principal del runner de accesibilidad', () => {
     await clickPlay(screen);
     await expect.element(screen.getByText('Fallido').first()).toBeVisible();
 
-    await openReportMenu(screen);
-    const copyItem = screen.getByRole('menuitem', { name: /copiar resumen md/i });
-    await expect.element(copyItem).toBeEnabled();
-    await copyItem.click();
+    const mdGroup = screen.getByRole('group', { name: /resumen markdown del test/i });
+    const copyBtn = mdGroup.getByRole('button', { name: /copiar md/i });
+    await expect.element(copyBtn).toBeEnabled();
+    await copyBtn.click();
 
     await expect
       .element(screen.getByRole('status'))
       .toHaveTextContent('No se pudo cargar el resumen Markdown.');
+
+    await expect.network().toHaveNoUnhandledRequests();
+  });
+
+  it('deshabilita Copiar MD y Descargar .md al cambiar de plan tras una ejecución', async () => {
+    const secondPlan: TestPlan = {
+      schemaVersion: 1,
+      id: 'plan-secundario',
+      name: 'Auditoría secundaria',
+      baseUrl: 'https://example.com',
+      locale: 'es',
+      tests: [
+        {
+          id: 'test-secundario',
+          name: 'Revisión secundaria',
+          steps: [
+            {
+              id: 'step-secundario',
+              type: 'axeCheck',
+              label: 'Auditar página secundaria',
+              captureScreenshots: true,
+            },
+          ],
+        },
+      ],
+    };
+
+    const screen = await mountRunnerApp({
+      plans: [...defaultPlans, secondPlan],
+      network: createCompletedRunHandlers(),
+    });
+
+    await expectPlansLoaded();
+    await clickPlay(screen);
+    await expect.element(screen.getByText('Fallido').first()).toBeVisible();
+
+    const mdGroup = screen.getByRole('group', { name: /resumen markdown del test/i });
+    await expect.element(mdGroup.getByRole('button', { name: /copiar md/i })).toBeEnabled();
+    await expect.element(mdGroup.getByRole('button', { name: /descargar \.md/i })).toBeEnabled();
+
+    await screen.getByLabelText(/^plan$/i).selectOptions(secondPlan.id);
+
+    await expect.element(mdGroup.getByRole('button', { name: /copiar md/i })).toBeDisabled();
+    await expect.element(mdGroup.getByRole('button', { name: /descargar \.md/i })).toBeDisabled();
 
     await expect.network().toHaveNoUnhandledRequests();
   });

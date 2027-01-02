@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ReactElement } from 'react';
 import type { A11yImpact, A11yViolation, StepStatus, TestCaseStatus } from '@allyme/contracts';
 import { BeforeAfterCompare } from '@/components/BeforeAfterCompare/index.ts';
+import { TestSummaryActions } from '@/components/FailureInspector/TestSummaryActions.tsx';
 import { useRunner } from '@/context/RunnerContext/index.ts';
 import './FailureInspector.css';
 
@@ -98,6 +99,12 @@ export const FailureInspector = (): ReactElement => {
   const beforeSrc = activeStep?.beforeScreenshotPath;
   const afterSrc = activeStep?.afterScreenshotPath;
   const hasBothScreenshots = Boolean(beforeSrc && afterSrc);
+  const canExportTestSummary =
+    state.activeRunId !== null &&
+    state.runStatus !== 'idle' &&
+    state.runStatus !== 'running' &&
+    selectedTest.status !== 'pending' &&
+    selectedTest.status !== 'running';
 
   return (
     <section className="failure-inspector" aria-label="Inspector de fallos y evidencias">
@@ -108,11 +115,19 @@ export const FailureInspector = (): ReactElement => {
             {CASE_STATUS_LABELS[selectedTest.status]}
           </span>
         </div>
-        {selectedTest.durationMs > 0 && (
-          <span className="failure-inspector__duration">
-            {formatDuration(selectedTest.durationMs)}
-          </span>
-        )}
+        <div className="failure-inspector__header-actions">
+          {selectedTest.durationMs > 0 && (
+            <span className="failure-inspector__duration">
+              {formatDuration(selectedTest.durationMs)}
+            </span>
+          )}
+          <TestSummaryActions
+            runId={state.activeRunId}
+            testId={selectedTest.testId}
+            testName={selectedTest.name}
+            enabled={canExportTestSummary}
+          />
+        </div>
       </header>
 
       {selectedTest.steps.length === 0 ? (
