@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/yabbadabbadev/allyme/compare/v0.4.0...v0.5.0) (2027-01-02)
+
+
+### Features
+
+* **ui:** simplificar cabecera, jerarquía visual y agrupación de controles ([#22](https://github.com/yabbadabbadev/allyme/issues/22)) ([6f967d4](https://github.com/yabbadabbadev/allyme/commit/6f967d4124e96bdd47916063f65a7a5dd984a2fc))
+
+
+### Bug Fixes
+
+* **ui:** acotar horizontalmente los popovers dentro del viewport en pantallas estrechas ([be4f505](https://github.com/yabbadabbadev/allyme/commit/be4f50514f0a03148566ddcbefc058218a2428e0))
+
 ## [0.4.0](https://github.com/yabbadabbadev/allyme/compare/v0.3.0...v0.4.0) (2027-01-02)
 
 
