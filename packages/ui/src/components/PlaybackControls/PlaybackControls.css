@@ -124,3 +124,21 @@
 .playback-controls__stat--failed dd {
   color: var(--color-failed);
 }
+
+.playback-controls__cleanup-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.playback-controls__notice {
+  width: 100%;
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #065f46;
+  background-color: var(--color-passed-bg);
+  border: 1px solid #a7f3d0;
+  border-radius: 0.4rem;
+}

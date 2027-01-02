@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import type { ChangeEvent, ReactElement } from 'react';
+import { SettingsModal } from '@/components/SettingsModal/index.ts';
 import { useRunner } from '@/context/RunnerContext/index.ts';
 import './SessionToolbar.css';
 
 export const SessionToolbar = (): ReactElement => {
   const { state, actions, meta } = useRunner();
   const [copied, setCopied] = useState<boolean>(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
 
   const handleModeChange = (event: ChangeEvent<HTMLSelectElement>): void => {
     const value = event.target.value;
@@ -115,6 +117,13 @@ export const SessionToolbar = (): ReactElement => {
             </button>
           </div>
         )}
+        <button
+          type="button"
+          className="session-toolbar__settings-btn"
+          onClick={() => setIsSettingsOpen(true)}
+        >
+          Ajustes
+        </button>
       </div>
 
       {state.sessionMessage && (
@@ -122,6 +131,8 @@ export const SessionToolbar = (): ReactElement => {
           {state.sessionMessage}
         </p>
       )}
+
+      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
     </header>
   );
 };

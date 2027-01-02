@@ -19,6 +19,7 @@ export interface DesktopStatusPayload {
 export interface AllymeDesktopBridge {
   getStatus: () => Promise<DesktopStatusPayload>;
   retryChromiumInstall: () => Promise<{ ok: boolean; userMessage?: string }>;
+  pickReportsFolder: () => Promise<string | null>;
   onChromiumProgress: (callback: (payload: ChromiumProgressPayload) => void) => () => void;
   onChromiumError: (callback: (payload: ChromiumErrorPayload) => void) => () => void;
 }
@@ -32,6 +33,9 @@ const desktopBridge: AllymeDesktopBridge = {
       ok: boolean;
       userMessage?: string;
     };
+  },
+  pickReportsFolder: async (): Promise<string | null> => {
+    return (await ipcRenderer.invoke('allyme:pick-reports-folder')) as string | null;
   },
   onChromiumProgress: (callback: (payload: ChromiumProgressPayload) => void): (() => void) => {
     const listener = (_event: IpcRendererEvent, payload: ChromiumProgressPayload): void => {

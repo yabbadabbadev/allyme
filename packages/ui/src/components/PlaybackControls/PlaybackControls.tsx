@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ReactElement } from 'react';
 import { useRunner } from '@/context/RunnerContext/index.ts';
 import type { UiRunStatus } from '@/context/RunnerContext/index.ts';
@@ -20,6 +21,7 @@ function formatDuration(ms: number): string {
 
 export const PlaybackControls = (): ReactElement => {
   const { state, actions, meta } = useRunner();
+  const [isConfirmingCleanup, setIsConfirmingCleanup] = useState<boolean>(false);
 
   const selectedTest =
     state.testResults.find((item) => item.testId === state.selectedTestId) ?? state.testResults[0];
@@ -105,6 +107,62 @@ export const PlaybackControls = (): ReactElement => {
             Paso {Math.min(state.selectedStepIndex + 1, stepCount)} de {stepCount}
           </span>
         )}
+
+        <span className="playback-controls__divider" aria-hidden="true" />
+
+        <button
+          type="button"
+          className="playback-controls__btn"
+          onClick={() => void actions.openLatestReport()}
+          disabled={!state.latestReportRunId || meta.isOpeningReport}
+        >
+          Abrir informe
+        </button>
+
+        <button
+          type="button"
+          className="playback-controls__btn"
+          onClick={() => void actions.openReportsFolder()}
+        >
+          Abrir carpeta
+        </button>
+
+        {isConfirmingCleanup ? (
+          <span
+            className="playback-controls__cleanup-confirm"
+            role="group"
+            aria-label="Confirmar limpieza"
+          >
+            <button
+              type="button"
+              className="playback-controls__btn playback-controls__btn--stop"
+              onClick={() => {
+                setIsConfirmingCleanup(false);
+                void actions.cleanupReports();
+              }}
+              disabled={meta.isCleaningReports}
+            >
+              Confirmar limpieza
+            </button>
+            <button
+              type="button"
+              className="playback-controls__btn"
+              onClick={() => setIsConfirmingCleanup(false)}
+              disabled={meta.isCleaningReports}
+            >
+              Cancelar
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="playback-controls__btn"
+            onClick={() => setIsConfirmingCleanup(true)}
+            disabled={meta.isCleaningReports}
+          >
+            Limpiar historial
+          </button>
+        )}
       </div>
 
       <div className="playback-controls__summary">
@@ -134,6 +192,12 @@ export const PlaybackControls = (): ReactElement => {
           </div>
         </dl>
       </div>
+
+      {state.reportsMessage && (
+        <p className="playback-controls__notice" role="status" aria-live="polite">
+          {state.reportsMessage}
+        </p>
+      )}
     </section>
   );
 };

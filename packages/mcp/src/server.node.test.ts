@@ -3,7 +3,7 @@ import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import type { SessionConfig, TestPlan, TestRunResult } from '@allyme/contracts';
+import type { RunnerEvent, SessionConfig, TestPlan, TestRunResult } from '@allyme/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -603,6 +603,170 @@ describe('startMcpServer', () => {
     } finally {
       await secondClient.close();
       await secondServer.close();
+    }
+  });
+
+  it('invoca onPlansUpdated al guardar un plan válido y no cuando falla la validación', async () => {
+    const workspace = await createTempWorkspace();
+    let updates = 0;
+
+    const server = await startMcpServer({
+      plansDir: workspace.plansDir,
+      runsDir: workspace.runsDir,
+      discoveryFilePath: workspace.discoveryFilePath,
+      preferredPort: 0,
+      runner: createStubRunner(),
+      getSessionConfig: () => ({ mode: 'ephemeral', locale: 'es' }),
+      onPlansUpdated: () => {
+        updates += 1;
+      },
+    });
+
+    const client = await connectClient(server.url);
+    try {
+      const invalid = await client.callTool({
+        name: 'save_plan',
+        arguments: { plan: { id: 'broken' } },
+      });
+      expect(invalid.isError).toBe(true);
+      expect(updates).toBe(0);
+
+      const valid = await client.callTool({
+        name: 'save_plan',
+        arguments: { plan: createSamplePlan() },
+      });
+      expect(valid.isError).toBeFalsy();
+      expect(updates).toBe(1);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
+  it('usa getRunsDir dinámico, escribe marcador .allyme-run y propaga eventos por onRunnerEvent', async () => {
+    const workspace = await createTempWorkspace();
+    const customRunsDir = join(workspace.rootDir, 'custom-runs');
+    const receivedEvents: RunnerEvent[] = [];
+
+    const runner: RunnerAdapter = {
+      executePlan: async (plan, options) => {
+        const runId = basename(options.outputDir);
+        const started: RunnerEvent = {
+          type: 'run:started',
+          runId,
+          planId: plan.id,
+          planName: plan.name,
+          startedAt: '2027-01-02T10:00:00.000Z',
+          totalTests: plan.tests.length,
+        };
+        options.onEvent?.(started);
+        return {
+          runId,
+          planId: plan.id,
+          planName: plan.name,
+          startedAt: '2027-01-02T10:00:00.000Z',
+          finishedAt: '2027-01-02T10:00:01.000Z',
+          status: 'passed',
+          outputDir: options.outputDir,
+          tests: [],
+        };
+      },
+      generateReport: async (_run, outputDir) => ({
+        htmlPath: join(outputDir, 'artifact.html'),
+        markdownPath: join(outputDir, 'artifact.md'),
+        videoAttachments: [],
+        warnings: [],
+      }),
+    };
+
+    const server = await startMcpServer({
+      plansDir: workspace.plansDir,
+      runsDir: workspace.runsDir,
+      getRunsDir: () => customRunsDir,
+      discoveryFilePath: workspace.discoveryFilePath,
+      preferredPort: 0,
+      runner,
+      getSessionConfig: () => ({ mode: 'ephemeral', locale: 'es' }),
+      onRunnerEvent: (event) => {
+        receivedEvents.push(event);
+      },
+    });
+
+    const client = await connectClient(server.url);
+    try {
+      await client.callTool({
+        name: 'save_plan',
+        arguments: { plan: createSamplePlan() },
+      });
+      const result = await client.callTool({
+        name: 'run_plan',
+        arguments: { planId: 'home-a11y' },
+      });
+      expect(result.isError).toBeFalsy();
+      const payload = readJsonToolText(result) as { runId: string; htmlPath: string };
+      expect(payload.htmlPath).toBe(join(customRunsDir, payload.runId, 'artifact.html'));
+      expect(receivedEvents).toHaveLength(1);
+      expect(receivedEvents[0]?.type).toBe('run:started');
+
+      const markerRaw = await readFile(join(customRunsDir, payload.runId, '.allyme-run'), 'utf8');
+      const marker = JSON.parse(markerRaw) as { runId: string; createdAt: string };
+      expect(marker.runId).toBe(payload.runId);
+      expect(typeof marker.createdAt).toBe('string');
+
+      const reportResult = await client.callTool({
+        name: 'get_run_report',
+        arguments: { runId: payload.runId },
+      });
+      expect(reportResult.isError).toBeFalsy();
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
+  it('emite run:error por onRunnerEvent cuando runner.executePlan lanza', async () => {
+    const workspace = await createTempWorkspace();
+    const receivedEvents: RunnerEvent[] = [];
+
+    const failingRunner = createStubRunner(async () => {
+      throw new Error('fallo de navegador');
+    });
+
+    const server = await startMcpServer({
+      plansDir: workspace.plansDir,
+      runsDir: workspace.runsDir,
+      discoveryFilePath: workspace.discoveryFilePath,
+      preferredPort: 0,
+      runner: failingRunner,
+      getSessionConfig: () => ({ mode: 'ephemeral', locale: 'es' }),
+      onRunnerEvent: (event) => {
+        receivedEvents.push(event);
+      },
+    });
+
+    const client = await connectClient(server.url);
+    try {
+      await client.callTool({
+        name: 'save_plan',
+        arguments: { plan: createSamplePlan() },
+      });
+      const result = await client.callTool({
+        name: 'run_plan',
+        arguments: { planId: 'home-a11y' },
+      });
+      expect(result.isError).toBe(true);
+      expect(receivedEvents).toHaveLength(1);
+      expect(receivedEvents[0]?.type).toBe('run:error');
+      if (receivedEvents[0]?.type === 'run:error') {
+        expect(receivedEvents[0].message).toContain('fallo de navegador');
+      }
+
+      const { readdir } = await import('node:fs/promises');
+      const runDirs = await readdir(workspace.runsDir);
+      expect(runDirs).toEqual([]);
+    } finally {
+      await client.close();
+      await server.close();
     }
   });
 });

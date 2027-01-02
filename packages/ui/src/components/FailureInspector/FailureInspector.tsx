@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import type { ChangeEvent, CSSProperties, ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import type { A11yImpact, A11yViolation, StepStatus, TestCaseStatus } from '@allyme/contracts';
+import { BeforeAfterCompare } from '@/components/BeforeAfterCompare/index.ts';
 import { useRunner } from '@/context/RunnerContext/index.ts';
 import './FailureInspector.css';
 
@@ -78,7 +79,6 @@ function renderViolationCard(violation: A11yViolation, index: number): ReactElem
 export const FailureInspector = (): ReactElement => {
   const { state, actions } = useRunner();
   const [compareMode, setCompareMode] = useState<CompareMode>('slider');
-  const [sliderPosition, setSliderPosition] = useState<number>(50);
 
   const selectedTest =
     state.testResults.find((item) => item.testId === state.selectedTestId) ?? state.testResults[0];
@@ -97,16 +97,6 @@ export const FailureInspector = (): ReactElement => {
   const beforeSrc = activeStep?.beforeScreenshotPath;
   const afterSrc = activeStep?.afterScreenshotPath;
   const hasBothScreenshots = Boolean(beforeSrc && afterSrc);
-  const clipStyle: CSSProperties = {
-    clipPath: `inset(0 ${100 - sliderPosition}% 0 0)`,
-  };
-  const dividerStyle: CSSProperties = {
-    left: `${sliderPosition}%`,
-  };
-
-  const handleSliderChange = (event: ChangeEvent<HTMLInputElement>): void => {
-    setSliderPosition(Number(event.target.value));
-  };
 
   return (
     <section className="failure-inspector" aria-label="Inspector de fallos y evidencias">
@@ -193,47 +183,11 @@ export const FailureInspector = (): ReactElement => {
 
               {hasBothScreenshots && beforeSrc && afterSrc ? (
                 compareMode === 'slider' ? (
-                  <div className="slider-compare">
-                    <div className="slider-compare__viewport">
-                      <img
-                        src={afterSrc}
-                        alt={`Captura después: ${activeStep.label}`}
-                        className="slider-compare__img"
-                      />
-                      <div className="slider-compare__overlay" style={clipStyle}>
-                        <img
-                          src={beforeSrc}
-                          alt={`Captura antes: ${activeStep.label}`}
-                          className="slider-compare__img"
-                        />
-                      </div>
-                      <div
-                        className="slider-compare__divider"
-                        style={dividerStyle}
-                        aria-hidden="true"
-                      >
-                        <span className="slider-compare__handle" />
-                      </div>
-                      <span className="slider-compare__badge slider-compare__badge--before">
-                        Antes
-                      </span>
-                      <span className="slider-compare__badge slider-compare__badge--after">
-                        Después
-                      </span>
-                    </div>
-                    <label className="slider-compare__control">
-                      <span className="sr-only">Deslizador comparativa antes y después</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={sliderPosition}
-                        onChange={handleSliderChange}
-                        aria-label="Deslizador comparativa antes y después"
-                        className="slider-compare__range"
-                      />
-                    </label>
-                  </div>
+                  <BeforeAfterCompare
+                    beforeSrc={beforeSrc}
+                    afterSrc={afterSrc}
+                    label={activeStep.label}
+                  />
                 ) : (
                   <div className="side-compare">
                     <figure className="side-compare__frame">
