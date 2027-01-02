@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/yabbadabbadev/allyme/compare/v0.6.0...v0.7.0) (2027-01-02)
+
+
+### Features
+
+* **core:** pasada de diseño unslop en el informe HTML (Slice 2) ([47e7368](https://github.com/yabbadabbadev/allyme/commit/47e7368cc89651f3d19c47ae709a0e7c26b471a9))
+
 ## [0.6.0](https://github.com/yabbadabbadev/allyme/compare/v0.5.0...v0.6.0) (2027-01-02)
 
 
