@@ -708,10 +708,7 @@ describe('startMcpServer', () => {
       expect(receivedEvents).toHaveLength(1);
       expect(receivedEvents[0]?.type).toBe('run:started');
 
-      const markerRaw = await readFile(
-        join(customRunsDir, payload.runId, '.allyme-run'),
-        'utf8',
-      );
+      const markerRaw = await readFile(join(customRunsDir, payload.runId, '.allyme-run'), 'utf8');
       const marker = JSON.parse(markerRaw) as { runId: string; createdAt: string };
       expect(marker.runId).toBe(payload.runId);
       expect(typeof marker.createdAt).toBe('string');

@@ -286,7 +286,9 @@ const registerIpcHandlers = (): void => {
 
   ipcMain.handle('allyme:pick-reports-folder', async () => {
     const dialogOptions = {
-      properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'>,
+      properties: ['openDirectory', 'createDirectory'] as Array<
+        'openDirectory' | 'createDirectory'
+      >,
     };
     const result = mainWindow
       ? await dialog.showOpenDialog(mainWindow, dialogOptions)

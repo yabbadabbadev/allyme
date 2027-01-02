@@ -89,7 +89,9 @@ function isServerEvent(value: unknown): value is ServerEvent {
 }
 
 function isRetentionPolicy(value: unknown): value is RetentionPolicy {
-  return isRecord(value) && typeof value.maxRuns === 'number' && typeof value.maxAgeDays === 'number';
+  return (
+    isRecord(value) && typeof value.maxRuns === 'number' && typeof value.maxAgeDays === 'number'
+  );
 }
 
 function isAppSettingsPayload(value: unknown): value is AppSettingsPayload {

@@ -1,5 +1,8 @@
-import { post } from '@yabbadabbadev/pepito';
+import type { TestPlan, TestRunResult } from '@allyme/contracts';
+import { post, put } from '@yabbadabbadev/pepito';
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import {
   clickNextStep,
   clickPlay,
@@ -7,6 +10,7 @@ import {
   clickRewind,
   clickStop,
   createCompletedRunHandlers,
+  createGlobalEventsController,
   createInProgressRunHandlers,
   expectPlansLoaded,
   expectRunStopped,
@@ -16,7 +20,7 @@ import {
   selectTestRow,
   switchCompareMode,
 } from '@/tests/flows/helpers.ts';
-import { defaultMcpUrl } from '@/mocks/handlers.ts';
+import { buildRunEvents, defaultMcpUrl, defaultPlans, defaultSettings } from '@/mocks/handlers.ts';
 
 describe('Flujo principal del runner de accesibilidad', () => {
   it('carga la tabla de tests, ejecuta con Reproducir y muestra evidencia WCAG, comparativa y vídeo', async () => {
@@ -164,6 +168,235 @@ describe('Flujo principal del runner de accesibilidad', () => {
     await expect
       .element(screen.getByText(/sesión persistente lista para iniciar sesión/i))
       .toBeVisible();
+
+    await expect.network().toHaveNoUnhandledRequests();
+  });
+
+  it('mueve el comparador arrastrable con teclado y acota el valor entre 0 y 100', async () => {
+    const screen = await mountRunnerApp({
+      network: createCompletedRunHandlers(),
+    });
+
+    await clickPlay(screen);
+
+    const slider = screen.getByRole('slider', { name: /comparativa antes y después/i });
+    await expect.element(slider).toBeVisible();
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '50');
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '50% antes');
+
+    await slider.click();
+    const element = slider.element();
+    if (element instanceof HTMLElement) {
+      element.focus();
+    }
+
+    await userEvent.keyboard('{End}');
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '100');
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '100% antes');
+
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '100');
+
+    await userEvent.keyboard('{Shift>}{ArrowLeft}{/Shift}');
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '90');
+
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '89');
+
+    await userEvent.keyboard('{Home}');
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '0');
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '0% antes');
+
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '0');
+
+    await expect.network().toHaveNoUnhandledRequests();
+  });
+
+  it('sincroniza planes y ejecuciones lanzadas por MCP en vivo mediante GET /api/events', async () => {
+    const globalEvents = createGlobalEventsController();
+    let currentPlans: TestPlan[] = defaultPlans;
+
+    const mcpPlan: TestPlan = {
+      schemaVersion: 1,
+      id: 'plan-mcp',
+      name: 'Plan creado por MCP',
+      baseUrl: 'https://example.com',
+      locale: 'es',
+      tests: [
+        {
+          id: 'test-mcp-check',
+          name: 'Verificación lanzada por agente',
+          steps: [
+            {
+              id: 'step-mcp-1',
+              type: 'axeCheck',
+              label: 'Auditar desde MCP',
+              captureScreenshots: true,
+            },
+          ],
+        },
+      ],
+    };
+
+    const mcpResult: TestRunResult = {
+      runId: 'run-1700000000999-aabbccdd',
+      planId: mcpPlan.id,
+      planName: mcpPlan.name,
+      startedAt: '2027-01-02T10:00:00.000Z',
+      finishedAt: '2027-01-02T10:00:02.000Z',
+      status: 'passed',
+      outputDir: '/tmp/allyme-reports/run-1700000000999-aabbccdd',
+      tests: [
+        {
+          testId: 'test-mcp-check',
+          name: 'Verificación lanzada por agente',
+          status: 'passed',
+          durationMs: 420,
+          steps: [
+            {
+              stepId: 'step-mcp-1',
+              label: 'Auditar desde MCP',
+              status: 'passed',
+              durationMs: 420,
+              violations: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    const screen = await mountRunnerApp({
+      network: [
+        globalEvents.handler,
+        http.get('/api/plans', () =>
+          HttpResponse.json({
+            plans: currentPlans,
+            mcpUrl: defaultMcpUrl,
+            sessionMode: 'ephemeral',
+          }),
+        ),
+      ],
+    });
+
+    await expectPlansLoaded();
+
+    currentPlans = [...defaultPlans, mcpPlan];
+    globalEvents.emit({ type: 'plans:updated', updatedAt: '2027-01-02T10:00:00.000Z' });
+
+    const planSelect = screen.getByLabelText(/^plan$/i);
+    await expect.element(planSelect).toBeVisible();
+
+    for (const event of buildRunEvents(mcpResult)) {
+      globalEvents.emit(event);
+    }
+
+    await expect
+      .element(screen.getByRole('button', { name: /^verificación lanzada por agente/i }))
+      .toBeVisible();
+    await expect.element(screen.getByText('Pasado').first()).toBeVisible();
+
+    globalEvents.close();
+  });
+
+  it('permite abrir informe, abrir carpeta y limpiar historial con confirmación inline', async () => {
+    const screen = await mountRunnerApp({
+      network: createCompletedRunHandlers(),
+    });
+
+    const openReportBtn = screen.getByRole('button', { name: /abrir informe/i });
+    const openFolderBtn = screen.getByRole('button', { name: /abrir carpeta/i });
+    const cleanupBtn = screen.getByRole('button', { name: /limpiar historial/i });
+
+    await expect.element(openReportBtn).toBeDisabled();
+    await expect.element(openFolderBtn).toBeEnabled();
+
+    await clickPlay(screen);
+    await expect.element(openReportBtn).toBeEnabled();
+
+    await openReportBtn.click();
+    await expect(post('/api/reports/open')).toHaveBeenRequested();
+
+    await openFolderBtn.click();
+    await expect(post('/api/reports/open-folder')).toHaveBeenRequested();
+
+    // Cancelar no borra
+    await cleanupBtn.click();
+    const cancelBtn = screen.getByRole('button', { name: /cancelar/i });
+    await expect.element(cancelBtn).toBeVisible();
+    await cancelBtn.click();
+    await expect.element(screen.getByRole('button', { name: /limpiar historial/i })).toBeVisible();
+
+    // Confirmar sí llama a POST /api/reports/cleanup
+    await screen.getByRole('button', { name: /limpiar historial/i }).click();
+    const confirmBtn = screen.getByRole('button', { name: /confirmar limpieza/i });
+    await confirmBtn.click();
+    await expect(post('/api/reports/cleanup')).toHaveBeenRequested();
+    await expect.element(screen.getByText(/se eliminaron 2 informes antiguos/i)).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: /abrir informe/i })).toBeDisabled();
+
+    await expect.network().toHaveNoUnhandledRequests();
+  });
+
+  it('abre el modal de Ajustes, guarda retención/carpeta, restaura valores por defecto y cierra con Escape', async () => {
+    let savedSettings = { ...defaultSettings };
+    const screen = await mountRunnerApp({
+      settings: savedSettings,
+      network: [
+        http.get('/api/settings', () => HttpResponse.json(savedSettings)),
+        http.put('/api/settings', async ({ request }) => {
+          const body = (await request.json()) as {
+            reportsDir: string;
+            retention: { maxRuns: number; maxAgeDays: number };
+          };
+          savedSettings = {
+            reportsDir: body.reportsDir,
+            defaultReportsDir: defaultSettings.defaultReportsDir,
+            retention: body.retention,
+            latestReportRunId: null,
+          };
+          return HttpResponse.json(savedSettings);
+        }),
+      ],
+    });
+
+    await expectPlansLoaded();
+
+    await screen.getByRole('button', { name: /ajustes/i }).click();
+    const dialog = screen.getByRole('dialog');
+    await expect.element(dialog).toBeVisible();
+
+    const dirInput = screen.getByLabelText(/carpeta de informes/i);
+    const maxRunsInput = screen.getByLabelText(/máximo de ejecuciones/i);
+    const maxDaysInput = screen.getByLabelText(/días de retención/i);
+
+    await dirInput.fill('/tmp/custom-allyme');
+    await maxRunsInput.fill('30');
+    await maxDaysInput.fill('7');
+
+    await screen.getByRole('button', { name: /guardar/i }).click();
+    await expect(
+      put('/api/settings', {
+        body: {
+          reportsDir: '/tmp/custom-allyme',
+          retention: { maxRuns: 30, maxAgeDays: 7 },
+        },
+      }),
+    ).toHaveBeenRequested();
+    await expect.element(dialog).not.toBeInTheDocument();
+
+    // Reabrir, restaurar valores por defecto y cerrar con Escape
+    await screen.getByRole('button', { name: /ajustes/i }).click();
+    await expect.element(screen.getByRole('dialog')).toBeVisible();
+    await screen.getByRole('button', { name: /restaurar valores por defecto/i }).click();
+    await expect
+      .element(screen.getByLabelText(/carpeta de informes/i))
+      .toHaveValue(defaultSettings.defaultReportsDir);
+    await expect.element(screen.getByLabelText(/máximo de ejecuciones/i)).toHaveValue(20);
+    await expect.element(screen.getByLabelText(/días de retención/i)).toHaveValue(14);
+
+    await userEvent.keyboard('{Escape}');
+    await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
 
     await expect.network().toHaveNoUnhandledRequests();
   });

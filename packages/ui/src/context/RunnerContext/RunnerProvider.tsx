@@ -14,11 +14,7 @@ import {
   subscribeServerEvents,
   updateSettings as requestUpdateSettings,
 } from '@/api/runnerClient.ts';
-import type {
-  AppSettingsPayload,
-  SessionMode,
-  UpdateSettingsRequest,
-} from '@/api/runnerClient.ts';
+import type { AppSettingsPayload, SessionMode, UpdateSettingsRequest } from '@/api/runnerClient.ts';
 import { RunnerContext } from '@/context/RunnerContext/context.ts';
 import type { RunnerContextValue, UiRunStatus } from '@/context/RunnerContext/context.ts';
 

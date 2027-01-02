@@ -817,7 +817,9 @@ describe('localApiServer', () => {
       expect(runRes.isError).toBe(false);
       const runPayload = JSON.parse(runRes.text) as { runId: string };
 
-      await waitForEvent((event) => event.type === 'run:finished' && event.runId === runPayload.runId);
+      await waitForEvent(
+        (event) => event.type === 'run:finished' && event.runId === runPayload.runId,
+      );
       const stepEvt = collected.find(
         (event) => event.type === 'step:finished' && event.runId === runPayload.runId,
       );

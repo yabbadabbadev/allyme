@@ -1,18 +1,19 @@
 import { createElement } from 'react';
-import type { TestPlan, TestRunResult } from '@allyme/contracts';
+import type { ServerEvent, TestPlan, TestRunResult } from '@allyme/contracts';
 import { get, post } from '@yabbadabbadev/pepito';
 import { mount } from '@yabbadabbadev/pepito/react';
 import { HttpResponse, http } from 'msw';
 import type { HttpHandler } from 'msw';
 import { expect } from 'vitest';
 import type { RenderResult } from 'vitest-browser-react';
+import type { AppSettingsPayload } from '@/api/runnerClient.ts';
 import { App } from '@/App.tsx';
 import {
   buildRunEvents,
-  createSseStream,
   defaultMcpUrl,
   defaultPlans,
   defaultRunResult,
+  defaultSettings,
   encodeSseEvent,
 } from '@/mocks/handlers.ts';
 
@@ -20,7 +21,68 @@ export interface MountAppOptions {
   plans?: TestPlan[];
   mcpUrl?: string;
   sessionMode?: 'ephemeral' | 'persistent';
+  settings?: AppSettingsPayload;
   network?: HttpHandler[];
+}
+
+export interface GlobalEventsController {
+  handler: HttpHandler;
+  emit: (event: ServerEvent) => void;
+  close: () => void;
+}
+
+export function createGlobalEventsController(): GlobalEventsController {
+  const encoder = new TextEncoder();
+  const controllers = new Set<ReadableStreamDefaultController<Uint8Array>>();
+
+  const emit = (event: ServerEvent): void => {
+    const chunk = encoder.encode(encodeSseEvent(event));
+    for (const controller of controllers) {
+      try {
+        controller.enqueue(chunk);
+      } catch {
+        controllers.delete(controller);
+      }
+    }
+  };
+
+  const close = (): void => {
+    for (const controller of controllers) {
+      try {
+        controller.close();
+      } catch {
+        // Already closed.
+      }
+    }
+    controllers.clear();
+  };
+
+  const handler = http.get('/api/events', () => {
+    let localController: ReadableStreamDefaultController<Uint8Array> | null = null;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        localController = controller;
+        controllers.add(controller);
+        controller.enqueue(encoder.encode(': connected\n\n'));
+      },
+      cancel() {
+        if (localController) {
+          controllers.delete(localController);
+          localController = null;
+        }
+      },
+    });
+
+    return new HttpResponse(stream, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+      },
+    });
+  });
+
+  return { handler, emit, close };
 }
 
 export async function mountRunnerApp(options: MountAppOptions = {}): Promise<RenderResult> {
@@ -28,14 +90,18 @@ export async function mountRunnerApp(options: MountAppOptions = {}): Promise<Ren
     plans = defaultPlans,
     mcpUrl = defaultMcpUrl,
     sessionMode = 'ephemeral',
+    settings = defaultSettings,
     network = [],
   } = options;
 
   const handlers: HttpHandler[] = [
+    ...network,
     http.get('/api/plans', () => {
       return HttpResponse.json({ plans, mcpUrl, sessionMode });
     }),
-    ...network,
+    http.get('/api/settings', () => {
+      return HttpResponse.json(settings);
+    }),
   ];
 
   return mount(createElement(App), { network: handlers });
@@ -104,18 +170,17 @@ export async function selectSessionMode(
 export function createCompletedRunHandlers(
   result: TestRunResult = defaultRunResult,
 ): HttpHandler[] {
+  const eventsController = createGlobalEventsController();
+
   return [
+    eventsController.handler,
     http.post('/api/runs', () => {
+      window.setTimeout(() => {
+        for (const event of buildRunEvents(result)) {
+          eventsController.emit(event);
+        }
+      }, 0);
       return HttpResponse.json({ runId: result.runId }, { status: 201 });
-    }),
-    http.get('/api/runs/:runId/events', () => {
-      return new HttpResponse(createSseStream(buildRunEvents(result)), {
-        status: 200,
-        headers: {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
-        },
-      });
     }),
     http.get('/api/runs/:runId', () => {
       return HttpResponse.json(result);
@@ -129,14 +194,9 @@ export interface DeferredRunControl {
 }
 
 export function createInProgressRunHandlers(runId: string): DeferredRunControl {
-  const encoder = new TextEncoder();
-  let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
+  const eventsController = createGlobalEventsController();
 
   const finishAsStopped = (): void => {
-    if (!streamController) {
-      return;
-    }
-
     const stoppedResult: TestRunResult = {
       runId,
       planId: defaultRunResult.planId,
@@ -163,67 +223,34 @@ export function createInProgressRunHandlers(runId: string): DeferredRunControl {
       ],
     };
 
-    try {
-      streamController.enqueue(
-        encoder.encode(
-          encodeSseEvent({
-            type: 'run:finished',
-            runId,
-            result: stoppedResult,
-          }),
-        ),
-      );
-      streamController.close();
-    } catch {
-      // Stream already closed by client abort.
-    }
-    streamController = null;
+    eventsController.emit({
+      type: 'run:finished',
+      runId,
+      result: stoppedResult,
+    });
   };
 
   const handlers: HttpHandler[] = [
+    eventsController.handler,
     http.post('/api/runs', () => {
+      window.setTimeout(() => {
+        eventsController.emit({
+          type: 'run:started',
+          runId,
+          planId: defaultRunResult.planId,
+          planName: defaultRunResult.planName,
+          startedAt: defaultRunResult.startedAt,
+          totalTests: 2,
+        });
+        eventsController.emit({
+          type: 'test:started',
+          runId,
+          testId: 'test-portada-contraste',
+          name: 'Contraste y navegación en portada',
+          startedAt: defaultRunResult.startedAt,
+        });
+      }, 0);
       return HttpResponse.json({ runId }, { status: 201 });
-    }),
-    http.get('/api/runs/:runId/events', () => {
-      const stream = new ReadableStream<Uint8Array>({
-        start(controller) {
-          streamController = controller;
-          controller.enqueue(
-            encoder.encode(
-              encodeSseEvent({
-                type: 'run:started',
-                runId,
-                planId: defaultRunResult.planId,
-                planName: defaultRunResult.planName,
-                startedAt: defaultRunResult.startedAt,
-                totalTests: 2,
-              }),
-            ),
-          );
-          controller.enqueue(
-            encoder.encode(
-              encodeSseEvent({
-                type: 'test:started',
-                runId,
-                testId: 'test-portada-contraste',
-                name: 'Contraste y navegación en portada',
-                startedAt: defaultRunResult.startedAt,
-              }),
-            ),
-          );
-        },
-        cancel() {
-          streamController = null;
-        },
-      });
-
-      return new HttpResponse(stream, {
-        status: 200,
-        headers: {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
-        },
-      });
     }),
     http.post('/api/runs/:runId/stop', () => {
       finishAsStopped();

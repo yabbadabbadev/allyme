@@ -864,8 +864,7 @@ export const startLocalApiServer = async (
     }
 
     if (method === 'GET' && pathname === '/api/settings') {
-      latestReportRunId =
-        latestReportRunId ?? (await findLatestReportRunId(getCurrentRunsDir()));
+      latestReportRunId = latestReportRunId ?? (await findLatestReportRunId(getCurrentRunsDir()));
       sendJson(res, 200, buildSettingsPayload());
       return;
     }
@@ -939,7 +938,10 @@ export const startLocalApiServer = async (
       }
 
       const baseRunsDir = runs.get(targetRunId)?.runsDir ?? getCurrentRunsDir();
-      const htmlPath = resolveContainedRelativePath(baseRunsDir, join(targetRunId, 'artifact.html'));
+      const htmlPath = resolveContainedRelativePath(
+        baseRunsDir,
+        join(targetRunId, 'artifact.html'),
+      );
       if (htmlPath === null) {
         sendJson(res, 403, { message: 'Acceso denegado.' });
         return;
