@@ -13,10 +13,11 @@ Parte de #
 ## Verificación
 
 ```bash
-npm ci && npm test -- --run && npm run lint && npm run format:check && npm run adr:check && npm run build
+npm run verify
 ```
 
 - [ ] Tests en verde (`npm test -- --run`)
 - [ ] Lint y formato en verde (`npm run lint && npm run format:check`)
 - [ ] ADRs válidos y sincronizados (`npm run adr:check`)
+- [ ] GitHub Actions fijadas a SHA de 40 caracteres (`npm run actions:check`)
 - [ ] Build en verde (`npm run build`)
