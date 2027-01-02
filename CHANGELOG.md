@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/yabbadabbadev/allyme/compare/v0.5.0...v0.6.0) (2027-01-02)
+
+
+### Features
+
+* **ui:** aplicar pasada de diseño unslop con tokens piedra-grafito y acento petróleo ([1205fc2](https://github.com/yabbadabbadev/allyme/commit/1205fc2422997dc1351e765a60273afc5a7d1cee))
+* **ui:** pasada de diseño unslop en packages/ui (Slice 1) ([634a250](https://github.com/yabbadabbadev/allyme/commit/634a2505ffd0f9409a16d5e840b32ed133a9c20d))
+
+
+### Bug Fixes
+
+* **ui:** eliminar barra lateral de acento en la fila seleccionada de TestTable ([c3c96d4](https://github.com/yabbadabbadev/allyme/commit/c3c96d479a132bdc681a77d503f4fc54c36894b4))
+
 ## [0.5.0](https://github.com/yabbadabbadev/allyme/compare/v0.4.0...v0.5.0) (2027-01-02)
 
 
