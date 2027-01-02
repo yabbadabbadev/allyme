@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/yabbadabbadev/allyme/compare/v0.3.0...v0.4.0) (2027-01-02)
+
+
+### Features
+
+* **report:** resumen Markdown descargable y copiable para agentes ([#20](https://github.com/yabbadabbadev/allyme/issues/20)) ([c405099](https://github.com/yabbadabbadev/allyme/commit/c40509934968208af6d9ab770f5646f4f2d80bf3))
+
 ## [0.3.0](https://github.com/yabbadabbadev/allyme/compare/v0.2.1...v0.3.0) (2027-01-02)
 
 
