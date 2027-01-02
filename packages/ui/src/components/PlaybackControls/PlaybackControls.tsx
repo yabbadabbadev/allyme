@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ReactElement } from 'react';
+import { AgentSummaryActions } from '@/components/AgentSummaryActions/index.ts';
 import { useRunner } from '@/context/RunnerContext/index.ts';
 import type { UiRunStatus } from '@/context/RunnerContext/index.ts';
 import './PlaybackControls.css';
@@ -191,6 +192,7 @@ export const PlaybackControls = (): ReactElement => {
             <dd>{formatDuration(state.durationMs)}</dd>
           </div>
         </dl>
+        <AgentSummaryActions />
       </div>
 
       {state.reportsMessage && (

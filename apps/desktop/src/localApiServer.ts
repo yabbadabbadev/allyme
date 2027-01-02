@@ -717,9 +717,13 @@ export const startLocalApiServer = async (
             runOptions.signal?.removeEventListener('abort', forwardAbort);
           }
         },
-        generateReport: async (run, outputDir) => {
+        generateReport: async (run, outputDir, reportOptions) => {
           const runId = basename(outputDir);
-          const report = await runner.generateReport({ run, outputDir });
+          const report = await runner.generateReport({
+            run,
+            outputDir,
+            ...(reportOptions?.baseUrl !== undefined ? { baseUrl: reportOptions.baseUrl } : {}),
+          });
           const record = runs.get(runId);
           if (record && !record.finished) {
             const finishedEvent = pendingMcpFinished.get(runId) ?? {
@@ -770,7 +774,7 @@ export const startLocalApiServer = async (
           },
         });
 
-        await runner.generateReport({ run: rawResult, outputDir });
+        await runner.generateReport({ run: rawResult, outputDir, baseUrl: plan.baseUrl });
 
         const finalEvent: RunnerEvent = pendingFinishedEvent ?? {
           type: 'run:finished',

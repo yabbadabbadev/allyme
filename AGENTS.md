@@ -12,7 +12,7 @@ Monorepo TypeScript gestionado con npm workspaces (`packages/*`, `apps/*`):
 - `packages/mcp` (`@allyme/mcp`): servidor MCP local (Streamable HTTP en `127.0.0.1`).
 - `apps/desktop` (`@allyme/desktop`): envoltorio Electron multiplataforma (Windows `.exe` NSIS + portable y macOS `.dmg`), provisión de Chromium y servidor HTTP/SSE local para la UI y el MCP.
 
-Consulta el diseño completo en [`docs/superpowers/specs/2027-01-01-allyme-design.md`](docs/superpowers/specs/2027-01-01-allyme-design.md) y las decisiones arquitectónicas en [`DECISIONS.md`](DECISIONS.md).
+Consulta el diseño completo en [`docs/superpowers/specs/2027-01-01-allyme-design.md`](docs/superpowers/specs/2027-01-01-allyme-design.md) y las decisiones arquitectónicas en [`docs/adr/README.md`](docs/adr/README.md).
 
 ## Instalación y operación de `allyme` vía MCP (para agentes)
 
@@ -89,6 +89,17 @@ Con la aplicación de escritorio `allyme` abierta, el servidor MCP (Streamable H
 - **Flujos observables de UI:** Vitest Browser Mode (`@vitest/browser-playwright`) + `@yabbadabbadev/pepito` + MSW (`src/tests/flows/*.browser.test.tsx`), locators semánticos y sin mocks internos.
 - **TDD:** escribe el test fallido primero, comprueba que falla y luego implementa lo mínimo para pasarlo.
 
+## Decisiones arquitectónicas (ADR)
+
+El proyecto registra las decisiones arquitectónicas relevantes como **ADR** individuales en [`docs/adr/`](docs/adr/README.md) (formato MADR ligero, validado en CI).
+
+- **Cuándo crear un ADR:** decisiones difíciles de revertir o transversales (fronteras entre paquetes, contratos públicos/MCP, persistencia, seguridad, CI/releases o selección de librerías centrales).
+- **Cuándo no crear un ADR:** refactors locales, bugfixes, ajustes de estilo o planes puntuales (los diseños de _feature_ siguen viviendo en `docs/superpowers/specs/`).
+- **Cómo crearlo:** ejecuta `npm run adr:new -- "Título de la decisión" --alcance <paquete|ci|repo>`, completa el archivo generado a partir de `docs/adr/0000-plantilla.md` y verifica con `npm run adr:check`.
+- **Inmutabilidad:** no reescribas el fondo de un ADR aceptado. Si cambia la decisión, crea un ADR nuevo y actualiza solo el campo `**Estado:**` del anterior a `Superada por ADR-XXXX`.
+- **Referencias en código:** usa comentarios `// ADR-XXXX` en los puntos clave donde una decisión no sea obvia.
+- **Trabajo en paralelo (Orca):** si dos PRs toman el mismo número `NNNN`, al hacer _rebase_ renumera tu ADR al siguiente entero libre, actualiza su encabezado `# ADR-NNNN:` y cualquier referencia al ID o archivo anterior (metadatos `Superada por ADR-XXXX`, enlaces Markdown y comentarios `// ADR-XXXX` en código), ejecuta `npm run adr:sync` y comprueba `npm run adr:check`.
+
 ## Comandos de verificación
 
 Al arrancar un subworktree nuevo:
@@ -100,7 +111,7 @@ npm ci
 Validación completa obligatoria antes de abrir o marcar una PR como _Ready_:
 
 ```bash
-npm ci && npm test -- --run && npm run lint && npm run format:check && npm run build
+npm ci && npm test -- --run && npm run lint && npm run format:check && npm run adr:check && npm run build
 ```
 
 Comandos individuales:
@@ -109,6 +120,9 @@ Comandos individuales:
 - `npm run lint`: ejecuta `oxlint --deny-warnings`.
 - `npm run format`: aplica formato con `oxfmt`.
 - `npm run format:check`: comprueba el formato con `oxfmt --check`.
+- `npm run adr:new -- "Título" [--alcance X] [--estado Y]`: crea un ADR nuevo y actualiza `docs/adr/README.md`.
+- `npm run adr:sync`: regenera la tabla índice de `docs/adr/README.md`.
+- `npm run adr:check`: valida numeración, metadatos, secciones, referencias e índice de `docs/adr/`.
 - `npm run build`: compila todos los workspaces con `tsc` (y Vite en `packages/ui`).
 - `npm run dev --workspace=apps/desktop`: compila y arranca la app Electron en local.
 - `npm run package --workspace=apps/desktop`: genera los instaladores locales con `electron-builder`.
@@ -120,4 +134,5 @@ Comandos individuales:
 3. Trabaja siempre en tu rama de trabajo; **nunca** hagas merge directo a `main`.
 4. Abre la PR en **Draft** incluyendo `Closes #<subissue>` y mencionando `Parte de #<parent>`.
 5. Solo pasa la PR a _Ready_ cuando las validaciones locales y de CI estén en verde.
-6. **Seguimiento de PR con `gh event listen`:** nada más abrir una PR en `github.com` (o seguir una PR abierta a la espera de revisión, CI o merge), lánzala en segundo plano con `gh event listen --resource <PR_URL> --event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.check_suite.status.changed.v1` (sin `--follow` ni bucles de _polling_). Lee el estado actual una vez al suscribirte (`gh pr view` / `gh pr checks`), porque no se reenvían eventos anteriores; cuando se dispare un evento, inspecciona qué cambió y vuelve a suscribirte mientras la PR siga abierta.
+6. Tras aplicar, verificar y subir correcciones de revisión (CodeRabbit u otros revisores), resuelve los hilos correspondientes en GitHub (`resolveReviewThread` vía `gh api graphql`) y comprueba que `mergeStateStatus` no quede bloqueado. Nunca resuelvas hilos pospuestos, descartados o aún en discusión.
+7. **Seguimiento de PR con `gh event listen`:** nada más abrir una PR en `github.com` (o seguir una PR abierta a la espera de revisión, CI o merge), lánzala en segundo plano con `gh event listen --resource <PR_URL> --event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.check_suite.status.changed.v1` (sin `--follow` ni bucles de _polling_). Lee el estado actual una vez al suscribirte (`gh pr view` / `gh pr checks`), porque no se reenvían eventos anteriores; cuando se dispare un evento, inspecciona qué cambió y vuelve a suscribirte mientras la PR siga abierta.

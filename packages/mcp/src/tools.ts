@@ -22,8 +22,13 @@ import {
 export interface GeneratedReport {
   htmlPath: string;
   markdownPath: string;
+  agentMarkdownPath?: string;
   videoAttachments: string[];
   warnings: string[];
+}
+
+export interface GenerateReportOptions {
+  baseUrl?: string;
 }
 
 export interface ExecutePlanOptions {
@@ -36,7 +41,11 @@ export interface ExecutePlanOptions {
 
 export interface RunnerAdapter {
   executePlan: (plan: TestPlan, options: ExecutePlanOptions) => Promise<TestRunResult>;
-  generateReport: (run: TestRunResult, outputDir: string) => Promise<GeneratedReport>;
+  generateReport: (
+    run: TestRunResult,
+    outputDir: string,
+    options?: GenerateReportOptions,
+  ) => Promise<GeneratedReport>;
 }
 
 export interface RunReportRecord {
@@ -76,6 +85,7 @@ export interface RegisterToolsOptions {
 }
 
 const RUN_REPORT_FILENAME = 'run-report.json';
+const AGENT_SUMMARY_FILENAME = 'agent-summary.md';
 const RUN_MARKER_FILENAME = '.allyme-run';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -191,6 +201,18 @@ const readPersistedReport = async (
   }
 
   return isRunReportRecord(parsed) ? parsed : null;
+};
+
+const readAgentSummary = async (runsDir: string, runId: string): Promise<string | undefined> => {
+  const runDir = resolveContainedPath(runsDir, runId);
+  if (runDir === null) {
+    return undefined;
+  }
+  try {
+    return await readFile(join(runDir, AGENT_SUMMARY_FILENAME), 'utf8');
+  } catch {
+    return undefined;
+  }
 };
 
 export const createRunState = (): RunState => ({
@@ -319,7 +341,7 @@ export const registerMcpTools = (server: McpServer, options: RegisterToolsOption
           signal: abortController.signal,
           ...(onRunnerEvent !== undefined ? { onEvent: onRunnerEvent } : {}),
         });
-        const report = await runner.generateReport(run, outputDir);
+        const report = await runner.generateReport(run, outputDir, { baseUrl: plan.baseUrl });
         const record: RunReportRecord = { run, report };
         runState.reports.set(runId, record);
         await writeJsonFileAtomic(join(outputDir, RUN_REPORT_FILENAME), record);
@@ -336,6 +358,9 @@ export const registerMcpTools = (server: McpServer, options: RegisterToolsOption
           violations,
           htmlPath: report.htmlPath,
           markdownPath: report.markdownPath,
+          ...(report.agentMarkdownPath !== undefined
+            ? { agentMarkdownPath: report.agentMarkdownPath }
+            : {}),
           videoAttachments: report.videoAttachments,
           warnings: report.warnings,
         });
@@ -398,10 +423,15 @@ export const registerMcpTools = (server: McpServer, options: RegisterToolsOption
       if (!record) {
         return toErrorResult(`No se encontró ningún informe para la ejecución '${runId}'.`);
       }
+      const agentSummary = await readAgentSummary(runsDir, runId);
       return toJsonResult({
         run: record.run,
         htmlPath: record.report.htmlPath,
         markdownPath: record.report.markdownPath,
+        ...(record.report.agentMarkdownPath !== undefined
+          ? { agentMarkdownPath: record.report.agentMarkdownPath }
+          : {}),
+        ...(agentSummary !== undefined ? { agentSummary } : {}),
         videoAttachments: record.report.videoAttachments,
         warnings: record.report.warnings,
       });

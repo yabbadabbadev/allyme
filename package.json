@@ -1,6 +1,6 @@
 {
   "name": "allyme",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Aplicación de escritorio y motor headless de testing de accesibilidad e interacción web con Playwright, axe-core y MCP.",
   "workspaces": [
@@ -13,7 +13,10 @@
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "build": "npm run build --workspaces --if-present"
+    "build": "npm run build --workspaces --if-present",
+    "adr:new": "node scripts/adr.mjs new",
+    "adr:sync": "node scripts/adr.mjs sync",
+    "adr:check": "node scripts/adr.mjs check"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
