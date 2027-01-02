@@ -134,3 +134,4 @@ Comandos individuales:
 3. Trabaja siempre en tu rama de trabajo; **nunca** hagas merge directo a `main`.
 4. Abre la PR en **Draft** incluyendo `Closes #<subissue>` y mencionando `Parte de #<parent>`.
 5. Solo pasa la PR a _Ready_ cuando las validaciones locales y de CI estén en verde.
+6. Tras aplicar, verificar y subir correcciones de revisión (CodeRabbit u otros revisores), resuelve los hilos correspondientes en GitHub (`resolveReviewThread` vía `gh api graphql`) y comprueba que `mergeStateStatus` no quede bloqueado. Nunca resuelvas hilos pospuestos, descartados o aún en discusión.
