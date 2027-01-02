@@ -4,6 +4,12 @@ Aplicación de escritorio y motor _headless_ de testing real de accesibilidad (W
 
 > **Estado actual:** Fase 1 completa a nivel de arquitectura (monorepo con `@allyme/contracts`, `@allyme/core`, `@allyme/ui`, `@allyme/mcp` y `@allyme/desktop`).
 
+## Demo
+
+Breve recorrido en vídeo (**60 s**, sin necesidad de audio) por el flujo completo de `allyme`: conexión MCP local, ejecución en Chromium real, inspección de fallos WCAG con comparativa antes/después, informe HTML/Markdown y verificación tras corregir.
+
+https://github.com/user-attachments/assets/1f9fc057-1a7a-4232-902d-7d81faa6af39
+
 ## Instalar y usar en Windows (sin terminal ni código)
 
 No necesitas instalar Node.js, Git ni abrir la línea de comandos.
