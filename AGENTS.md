@@ -120,3 +120,4 @@ Comandos individuales:
 3. Trabaja siempre en tu rama de trabajo; **nunca** hagas merge directo a `main`.
 4. Abre la PR en **Draft** incluyendo `Closes #<subissue>` y mencionando `Parte de #<parent>`.
 5. Solo pasa la PR a _Ready_ cuando las validaciones locales y de CI estén en verde.
+6. **Seguimiento de PR con `gh event listen`:** nada más abrir una PR en `github.com` (o seguir una PR abierta a la espera de revisión, CI o merge), lánzala en segundo plano con `gh event listen --resource <PR_URL> --event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.check_suite.status.changed.v1` (sin `--follow` ni bucles de _polling_). Lee el estado actual una vez al suscribirte (`gh pr view` / `gh pr checks`), porque no se reenvían eventos anteriores; cuando se dispare un evento, inspecciona qué cambió y vuelve a suscribirte mientras la PR siga abierta.
