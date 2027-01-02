@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/yabbadabbadev/allyme/compare/v0.2.1...v0.3.0) (2027-01-02)
+
+
+### Features
+
+* **ux:** informes visibles con retención, comparador arrastrable y sincronización SSE en vivo ([#15](https://github.com/yabbadabbadev/allyme/issues/15)) ([c988330](https://github.com/yabbadabbadev/allyme/commit/c988330b0829d9a0c3088cdc2da92eefb50607d8))
+
+
+### Bug Fixes
+
+* **adr:** address CodeRabbit review feedback ([d738f6f](https://github.com/yabbadabbadev/allyme/commit/d738f6f7246387a8916b03fa5e303a52458574ac))
+* resolve code review findings across desktop, mcp, core and ui ([c81c044](https://github.com/yabbadabbadev/allyme/commit/c81c0442471ef51b454a4813ed63e903190af98e))
+
 ## [0.2.1](https://github.com/yabbadabbadev/allyme/compare/v0.2.0...v0.2.1) (2027-01-02)
 
 
