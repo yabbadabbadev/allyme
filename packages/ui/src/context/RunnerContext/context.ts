@@ -3,6 +3,7 @@ import type { TestCaseResult, TestPlan, TestRunStatus } from '@allyme/contracts'
 import type { AppSettingsPayload, SessionMode, UpdateSettingsRequest } from '@/api/runnerClient.ts';
 
 export type UiRunStatus = 'idle' | TestRunStatus;
+export type NoticeTone = 'success' | 'error';
 
 export interface RunnerState {
   plans: TestPlan[];
@@ -14,6 +15,7 @@ export interface RunnerState {
   settings: AppSettingsPayload | null;
   latestReportRunId: string | null;
   reportsMessage: string | null;
+  noticeTone: NoticeTone;
   runStatus: UiRunStatus;
   activeRunId: string | null;
   testResults: TestCaseResult[];
@@ -37,6 +39,8 @@ export interface RunnerActions {
   openLatestReport: () => Promise<void>;
   openReportsFolder: () => Promise<void>;
   cleanupReports: () => Promise<void>;
+  showNotice: (message: string, tone?: NoticeTone) => void;
+  dismissNotices: () => void;
   saveSettings: (
     request: UpdateSettingsRequest,
   ) => Promise<{ ok: true } | { ok: false; message: string }>;
