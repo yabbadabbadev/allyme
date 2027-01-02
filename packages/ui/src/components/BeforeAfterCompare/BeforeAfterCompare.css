@@ -1,7 +1,7 @@
 .before-after {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .before-after__viewport {
@@ -9,8 +9,8 @@
   width: 100%;
   aspect-ratio: 16 / 9;
   background-color: var(--color-surface-subtle);
-  border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
   overflow: hidden;
   cursor: ew-resize;
   touch-action: none;
@@ -55,7 +55,7 @@
   width: 2px;
   transform: translateX(-50%);
   background-color: var(--color-primary);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
 }
 
 .before-after__handle {
@@ -63,42 +63,51 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  font-size: 0.875rem;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 1px;
-  color: #ffffff;
+  width: 32px;
+  height: 32px;
+  color: var(--color-on-accent);
   background-color: var(--color-primary);
-  border: 2px solid #ffffff;
-  border-radius: 999px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);
+  border: 2px solid var(--color-surface);
+  border-radius: var(--radius-full);
+  box-shadow: var(--color-shadow-popover);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.before-after__divider:hover .before-after__handle {
+  background-color: var(--color-primary-hover);
+}
+
+.before-after__divider:active .before-after__handle {
+  transform: scale(0.96);
 }
 
 .before-after__divider:focus-visible .before-after__handle {
-  outline: 3px solid var(--color-primary);
-  outline-offset: 3px;
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .before-after__badge {
   position: absolute;
-  bottom: 0.625rem;
-  padding: 0.2rem 0.5rem;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: #ffffff;
-  background-color: rgba(15, 23, 42, 0.75);
-  border-radius: 0.3rem;
+  bottom: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  height: 1.5rem;
+  padding: 0 var(--space-2);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--color-on-accent);
+  background-color: var(--color-scrim-label);
+  border-radius: var(--radius-xs);
   pointer-events: none;
 }
 
 .before-after__badge--before {
-  left: 0.625rem;
+  left: var(--space-2);
 }
 
 .before-after__badge--after {
-  right: 0.625rem;
+  right: var(--space-2);
 }
