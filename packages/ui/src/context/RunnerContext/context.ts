@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { TestCaseResult, TestPlan, TestRunStatus } from '@allyme/contracts';
-import type { SessionMode } from '@/api/runnerClient.ts';
+import type { AppSettingsPayload, SessionMode, UpdateSettingsRequest } from '@/api/runnerClient.ts';
 
 export type UiRunStatus = 'idle' | TestRunStatus;
 
@@ -11,6 +11,9 @@ export interface RunnerState {
   mcpUrl: string;
   sessionMode: SessionMode;
   sessionMessage: string | null;
+  settings: AppSettingsPayload | null;
+  latestReportRunId: string | null;
+  reportsMessage: string | null;
   runStatus: UiRunStatus;
   activeRunId: string | null;
   testResults: TestCaseResult[];
@@ -31,6 +34,12 @@ export interface RunnerActions {
   nextStep: () => void;
   setSessionMode: (mode: SessionMode) => void;
   openSession: () => Promise<void>;
+  openLatestReport: () => Promise<void>;
+  openReportsFolder: () => Promise<void>;
+  cleanupReports: () => Promise<void>;
+  saveSettings: (
+    request: UpdateSettingsRequest,
+  ) => Promise<{ ok: true } | { ok: false; message: string }>;
 }
 
 export interface RunnerMeta {
@@ -38,6 +47,9 @@ export interface RunnerMeta {
   isRunning: boolean;
   isStopping: boolean;
   isOpeningSession: boolean;
+  isOpeningReport: boolean;
+  isCleaningReports: boolean;
+  isSavingSettings: boolean;
   canRewind: boolean;
   canPreviousStep: boolean;
   canNextStep: boolean;

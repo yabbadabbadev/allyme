@@ -536,12 +536,17 @@ main {
   border-radius: 8px;
   overflow: hidden;
   background: var(--surface);
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .compare-stage__img {
   display: block;
   width: 100%;
   height: auto;
+  pointer-events: none;
 }
 
 .compare-stage__overlay {
@@ -549,6 +554,7 @@ main {
   inset: 0;
   overflow: hidden;
   clip-path: inset(0 calc(100% - var(--split, 50%)) 0 0);
+  pointer-events: none;
 }
 
 .compare-stage__divider {
@@ -556,9 +562,49 @@ main {
   top: 0;
   bottom: 0;
   left: var(--split, 50%);
+  width: 36px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ew-resize;
+  outline: none;
+  z-index: 2;
+}
+
+.compare-stage__divider::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
   width: 2px;
+  transform: translateX(-50%);
   background: var(--accent);
-  pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7);
+}
+
+.compare-stage__handle {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 1px;
+}
+
+.compare-stage__divider:focus-visible .compare-stage__handle {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .compare-labels {
@@ -567,92 +613,6 @@ main {
   font-size: 0.8rem;
   color: var(--text-muted);
   margin-top: 6px;
-}
-
-.compare-slider-wrap {
-  margin-top: 6px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.compare-slider-wrap label {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.compare-range {
-  --slider-track-size: 0.45rem;
-  --slider-thumb-size: 1.15rem;
-  --slider-track-radius: 999px;
-  --slider-thumb-radius: 50%;
-  --slider-track-color: var(--border);
-  --slider-fill-color: var(--accent);
-  --slider-thumb-color: var(--accent);
-  --attr-min: 0;
-  --attr-max: 100;
-  --control-value: 50;
-  --slider-progress: calc(
-    (var(--control-value) - var(--attr-min)) /
-    (var(--attr-max) - var(--attr-min)) * 100%
-  );
-  appearance: none;
-  inline-size: 100%;
-  block-size: 2rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.compare-range::-webkit-slider-runnable-track {
-  block-size: var(--slider-track-size);
-  border: 0;
-  border-radius: var(--slider-track-radius);
-  background: linear-gradient(
-    to right,
-    var(--slider-fill-color) var(--slider-progress),
-    var(--slider-track-color) var(--slider-progress)
-  );
-}
-
-.compare-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  inline-size: var(--slider-thumb-size);
-  block-size: var(--slider-thumb-size);
-  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
-  border: 0;
-  border-radius: var(--slider-thumb-radius);
-  background: var(--slider-thumb-color);
-}
-
-.compare-range::-moz-range-track {
-  block-size: var(--slider-track-size);
-  border: 0;
-  border-radius: var(--slider-track-radius);
-  background: var(--slider-track-color);
-}
-
-.compare-range::-moz-range-progress {
-  block-size: var(--slider-track-size);
-  border-radius: var(--slider-track-radius);
-  background: var(--slider-fill-color);
-}
-
-.compare-range::-moz-range-thumb {
-  inline-size: var(--slider-thumb-size);
-  block-size: var(--slider-thumb-size);
-  border: 0;
-  border-radius: var(--slider-thumb-radius);
-  background: var(--slider-thumb-color);
-}
-
-.compare-range:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
 }
 
 .compare-side-by-side {
@@ -793,9 +753,11 @@ const REPORT_SCRIPT = `
       var buttons = block.querySelectorAll('[data-compare-mode]');
       var sliderPanel = block.querySelector('[data-panel="slider"]');
       var sidePanel = block.querySelector('[data-panel="side"]');
-      var range = block.querySelector('input[type="range"]');
+      var divider = block.querySelector('.compare-stage__divider');
       var stage = block.querySelector('.compare-stage');
       var readout = block.querySelector('[data-split-readout]');
+      var splitValue = 50;
+      var dragging = false;
 
       function setMode(mode) {
         for (var k = 0; k < buttons.length; k += 1) {
@@ -817,26 +779,98 @@ const REPORT_SCRIPT = `
         });
       }
 
-      function syncSlider() {
-        if (!range) {
-          return;
-        }
-        var value = range.value;
-        range.style.setProperty('--attr-min', range.min || '0');
-        range.style.setProperty('--attr-max', range.max || '100');
-        range.style.setProperty('--control-value', value);
-        range.setAttribute('aria-valuetext', value + '% antes');
+      function setSplit(value) {
+        var pct = Math.max(0, Math.min(100, Math.round(value)));
+        splitValue = pct;
         if (stage) {
-          stage.style.setProperty('--split', value + '%');
+          stage.style.setProperty('--split', pct + '%');
+        }
+        if (divider) {
+          divider.setAttribute('aria-valuenow', String(pct));
+          divider.setAttribute('aria-valuetext', pct + '% antes');
         }
         if (readout) {
-          readout.textContent = value + '%';
+          readout.textContent = pct + '%';
         }
       }
 
-      if (range) {
-        syncSlider();
-        range.addEventListener('input', syncSlider);
+      function updateFromClientX(clientX) {
+        if (!stage) {
+          return;
+        }
+        var rect = stage.getBoundingClientRect();
+        if (rect.width <= 0) {
+          return;
+        }
+        var ratio = ((clientX - rect.left) / rect.width) * 100;
+        setSplit(ratio);
+      }
+
+      if (stage) {
+        setSplit(50);
+
+        stage.addEventListener('pointerdown', function (event) {
+          if (event.pointerType === 'mouse' && event.button !== 0) {
+            return;
+          }
+          dragging = true;
+          updateFromClientX(event.clientX);
+          if (stage.setPointerCapture && typeof event.pointerId === 'number') {
+            try {
+              stage.setPointerCapture(event.pointerId);
+            } catch (_err) {
+              // Ignorar si la captura de puntero no está disponible.
+            }
+          }
+          if (divider) {
+            divider.focus({ preventScroll: true });
+          }
+        });
+
+        stage.addEventListener('pointermove', function (event) {
+          if (!dragging) {
+            return;
+          }
+          updateFromClientX(event.clientX);
+        });
+
+        function stopDragging(event) {
+          dragging = false;
+          if (stage.releasePointerCapture && typeof event.pointerId === 'number') {
+            try {
+              if (stage.hasPointerCapture && stage.hasPointerCapture(event.pointerId)) {
+                stage.releasePointerCapture(event.pointerId);
+              }
+            } catch (_err) {
+              // Ignorar si ya fue liberado.
+            }
+          }
+        }
+
+        stage.addEventListener('pointerup', stopDragging);
+        stage.addEventListener('pointercancel', stopDragging);
+        stage.addEventListener('lostpointercapture', function () {
+          dragging = false;
+        });
+      }
+
+      if (divider) {
+        divider.addEventListener('keydown', function (event) {
+          var step = event.shiftKey ? 10 : 1;
+          if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            setSplit(splitValue - step);
+          } else if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            setSplit(splitValue + step);
+          } else if (event.key === 'Home') {
+            event.preventDefault();
+            setSplit(0);
+          } else if (event.key === 'End') {
+            event.preventDefault();
+            setSplit(100);
+          }
+        });
       }
     })(compareBlocks[j]);
   }
@@ -986,7 +1020,7 @@ function renderViolationCard(violation: A11yViolation): string {
 </article>`;
 }
 
-function renderComparisonBlock(step: ReportStepView, compareId: string): string {
+function renderComparisonBlock(step: ReportStepView, _compareId: string): string {
   const { beforeAssetId, afterAssetId } = step;
 
   if (beforeAssetId === undefined && afterAssetId === undefined) {
@@ -994,7 +1028,6 @@ function renderComparisonBlock(step: ReportStepView, compareId: string): string 
   }
 
   if (beforeAssetId !== undefined && afterAssetId !== undefined) {
-    const sliderId = `slider-${compareId}`;
     return `<div class="compare-block" data-compare-block>
   <div class="compare-toolbar">
     <div class="compare-toggle" role="group" aria-label="Modo de comparativa antes y después">
@@ -1005,19 +1038,17 @@ function renderComparisonBlock(step: ReportStepView, compareId: string): string 
   </div>
   <div data-panel="slider">
     <div class="compare-stage" style="--split: 50%">
-      <img class="compare-stage__img" data-asset-id="${escapeHtml(afterAssetId)}" alt="Captura después de ${escapeHtml(step.label)}">
+      <img class="compare-stage__img" data-asset-id="${escapeHtml(afterAssetId)}" alt="Captura después de ${escapeHtml(step.label)}" draggable="false">
       <div class="compare-stage__overlay">
-        <img class="compare-stage__img" data-asset-id="${escapeHtml(beforeAssetId)}" alt="Captura antes de ${escapeHtml(step.label)}">
+        <img class="compare-stage__img" data-asset-id="${escapeHtml(beforeAssetId)}" alt="Captura antes de ${escapeHtml(step.label)}" draggable="false">
       </div>
-      <div class="compare-stage__divider" aria-hidden="true"></div>
+      <div class="compare-stage__divider" role="slider" tabindex="0" aria-label="Comparativa antes y después" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="50% antes">
+        <span class="compare-stage__handle" aria-hidden="true">‹›</span>
+      </div>
     </div>
     <div class="compare-labels" aria-hidden="true">
       <span>Antes</span>
       <span>Después</span>
-    </div>
-    <div class="compare-slider-wrap">
-      <label for="${escapeHtml(sliderId)}">Comparar antes y después</label>
-      <input class="compare-range" id="${escapeHtml(sliderId)}" type="range" min="0" max="100" value="50" aria-valuetext="50% antes">
     </div>
   </div>
   <div data-panel="side" hidden>

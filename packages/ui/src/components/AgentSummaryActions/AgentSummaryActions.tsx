@@ -77,9 +77,10 @@ export const AgentSummaryActions = (): ReactElement => {
   const mountedRef = useRef<boolean>(true);
 
   const reportRunId =
-    state.activeRunId && state.runStatus !== 'idle' && state.runStatus !== 'running'
+    state.latestReportRunId ??
+    (state.activeRunId && state.runStatus !== 'idle' && state.runStatus !== 'running'
       ? state.activeRunId
-      : null;
+      : null);
 
   useEffect(() => {
     mountedRef.current = true;

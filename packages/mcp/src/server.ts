@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname } from 'node:path';
-import type { SessionConfig } from '@allyme/contracts';
+import type { RunnerEvent, SessionConfig } from '@allyme/contracts';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { writeJsonFileAtomic } from './planStore.ts';
@@ -17,10 +17,13 @@ const MCP_PATH = '/mcp';
 export interface StartMcpServerOptions {
   plansDir: string;
   runsDir: string;
+  getRunsDir?: () => string;
   discoveryFilePath: string;
   preferredPort?: number;
   runner: RunnerAdapter;
   getSessionConfig: () => SessionConfig;
+  onPlansUpdated?: () => void;
+  onRunnerEvent?: (event: RunnerEvent) => void;
 }
 
 export interface RunningMcpServer {
@@ -96,7 +99,16 @@ const closeHttpServer = (server: HttpServer): Promise<void> =>
   });
 
 export const startMcpServer = async (options: StartMcpServerOptions): Promise<RunningMcpServer> => {
-  const { plansDir, runsDir, discoveryFilePath, runner, getSessionConfig } = options;
+  const {
+    plansDir,
+    runsDir,
+    getRunsDir,
+    discoveryFilePath,
+    runner,
+    getSessionConfig,
+    onPlansUpdated,
+    onRunnerEvent,
+  } = options;
   const preferredPort = options.preferredPort ?? DEFAULT_MCP_PORT;
   const runState = createRunState();
 
@@ -111,9 +123,12 @@ export const startMcpServer = async (options: StartMcpServerOptions): Promise<Ru
     registerMcpTools(mcpServer, {
       plansDir,
       runsDir,
+      ...(getRunsDir !== undefined ? { getRunsDir } : {}),
       runner,
       getSessionConfig,
       runState,
+      ...(onPlansUpdated !== undefined ? { onPlansUpdated } : {}),
+      ...(onRunnerEvent !== undefined ? { onRunnerEvent } : {}),
     });
 
     const transport = new StreamableHTTPServerTransport({

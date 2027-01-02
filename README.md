@@ -140,7 +140,7 @@ Puede lanzarse manualmente (`workflow_dispatch`) o automáticamente al publicar 
 ## Documentación
 
 - Especificación de diseño: [`docs/superpowers/specs/2027-01-01-allyme-design.md`](docs/superpowers/specs/2027-01-01-allyme-design.md)
-- Decisiones técnicas: [`DECISIONS.md`](DECISIONS.md)
+- Decisiones arquitectónicas (ADR / MADR): [`docs/adr/README.md`](docs/adr/README.md)
 - Guía para agentes y convenciones del repositorio: [`AGENTS.md`](AGENTS.md)
 
 ## Privacidad

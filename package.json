@@ -13,7 +13,10 @@
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "build": "npm run build --workspaces --if-present"
+    "build": "npm run build --workspaces --if-present",
+    "adr:new": "node scripts/adr.mjs new",
+    "adr:sync": "node scripts/adr.mjs sync",
+    "adr:check": "node scripts/adr.mjs check"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

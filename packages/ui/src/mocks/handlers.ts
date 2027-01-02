@@ -2,11 +2,13 @@ import { HttpResponse, http } from 'msw';
 import type { HttpHandler } from 'msw';
 import type {
   RunnerEvent,
+  ServerEvent,
   StepArtifact,
   TestCaseResult,
   TestPlan,
   TestRunResult,
 } from '@allyme/contracts';
+import type { AppSettingsPayload } from '@/api/runnerClient.ts';
 
 export interface PlansResponse {
   plans: TestPlan[];
@@ -15,6 +17,13 @@ export interface PlansResponse {
 }
 
 export const defaultMcpUrl = 'http://127.0.0.1:4317/mcp';
+
+export const defaultSettings: AppSettingsPayload = {
+  reportsDir: '/tmp/allyme-reports',
+  defaultReportsDir: '/tmp/allyme-reports',
+  retention: { maxRuns: 20, maxAgeDays: 14 },
+  latestReportRunId: null,
+};
 
 export const defaultPlans: TestPlan[] = [
   {
@@ -227,11 +236,11 @@ function buildScreenshotSvg(
   </svg>`;
 }
 
-export function encodeSseEvent(event: RunnerEvent): string {
+export function encodeSseEvent(event: ServerEvent): string {
   return `data: ${JSON.stringify(event)}\n\n`;
 }
 
-export function createSseStream(events: RunnerEvent[]): ReadableStream<Uint8Array> {
+export function createSseStream(events: ServerEvent[]): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -329,6 +338,56 @@ export const handlers: HttpHandler[] = [
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
       },
+    });
+  }),
+
+  http.get('/api/events', () => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(': connected\n\n'));
+      },
+    });
+    return new HttpResponse(stream, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+      },
+    });
+  }),
+
+  http.get('/api/settings', () => {
+    return HttpResponse.json(defaultSettings);
+  }),
+
+  http.put('/api/settings', async ({ request }) => {
+    const body = (await request.json()) as {
+      reportsDir: string;
+      retention: { maxRuns: number; maxAgeDays: number };
+    };
+    return HttpResponse.json({
+      reportsDir: body.reportsDir,
+      defaultReportsDir: defaultSettings.defaultReportsDir,
+      retention: body.retention,
+      latestReportRunId: defaultSettings.latestReportRunId,
+    });
+  }),
+
+  http.post('/api/reports/open', () => {
+    return HttpResponse.json({ ok: true, path: `${defaultSettings.reportsDir}/artifact.html` });
+  }),
+
+  http.post('/api/reports/open-folder', () => {
+    return HttpResponse.json({ ok: true, path: defaultSettings.reportsDir });
+  }),
+
+  http.post('/api/reports/cleanup', () => {
+    return HttpResponse.json({
+      ok: true,
+      deletedCount: 2,
+      keptActiveCount: 0,
+      latestReportRunId: null,
     });
   }),
 

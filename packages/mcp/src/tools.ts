@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { A11yViolation, SessionConfig, TestPlan, TestRunResult } from '@allyme/contracts';
+import type {
+  A11yViolation,
+  RunnerEvent,
+  SessionConfig,
+  TestPlan,
+  TestRunResult,
+} from '@allyme/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
@@ -30,6 +36,7 @@ export interface ExecutePlanOptions {
   outputDir: string;
   session: SessionConfig;
   signal?: AbortSignal;
+  onEvent?: (event: RunnerEvent) => void;
 }
 
 export interface RunnerAdapter {
@@ -69,13 +76,17 @@ export interface RunState {
 export interface RegisterToolsOptions {
   plansDir: string;
   runsDir: string;
+  getRunsDir?: () => string;
   runner: RunnerAdapter;
   getSessionConfig: () => SessionConfig;
   runState: RunState;
+  onPlansUpdated?: () => void;
+  onRunnerEvent?: (event: RunnerEvent) => void;
 }
 
 const RUN_REPORT_FILENAME = 'run-report.json';
 const AGENT_SUMMARY_FILENAME = 'agent-summary.md';
+const RUN_MARKER_FILENAME = '.allyme-run';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -210,7 +221,17 @@ export const createRunState = (): RunState => ({
 });
 
 export const registerMcpTools = (server: McpServer, options: RegisterToolsOptions): void => {
-  const { plansDir, runsDir, runner, getSessionConfig, runState } = options;
+  const {
+    plansDir,
+    runsDir,
+    getRunsDir,
+    runner,
+    getSessionConfig,
+    runState,
+    onPlansUpdated,
+    onRunnerEvent,
+  } = options;
+  const resolveRunsDir = (): string => getRunsDir?.() ?? runsDir;
 
   server.registerTool(
     'list_plans',
@@ -262,6 +283,7 @@ export const registerMcpTools = (server: McpServer, options: RegisterToolsOption
         if (!result.ok) {
           return toErrorResult(`El plan de test no es válido:\n- ${result.errors.join('\n- ')}`);
         }
+        onPlansUpdated?.();
         return toJsonResult({
           ok: true,
           plan: result.plan,
@@ -301,17 +323,23 @@ export const registerMcpTools = (server: McpServer, options: RegisterToolsOption
       }
 
       const runId = `run-${Date.now()}-${randomUUID().slice(0, 8)}`;
-      const outputDir = join(runsDir, runId);
+      const activeRunsDir = resolveRunsDir();
+      const outputDir = join(activeRunsDir, runId);
       const abortController = new AbortController();
       runState.activeRuns.set(runId, abortController);
 
       try {
         await mkdir(outputDir, { recursive: true });
+        await writeJsonFileAtomic(join(outputDir, RUN_MARKER_FILENAME), {
+          runId,
+          createdAt: new Date().toISOString(),
+        });
         const run = await runner.executePlan(plan, {
           ...(testIds !== undefined ? { testIds } : {}),
           outputDir,
           session: getSessionConfig(),
           signal: abortController.signal,
+          ...(onRunnerEvent !== undefined ? { onEvent: onRunnerEvent } : {}),
         });
         const report = await runner.generateReport(run, outputDir, { baseUrl: plan.baseUrl });
         const record: RunReportRecord = { run, report };
@@ -337,7 +365,22 @@ export const registerMcpTools = (server: McpServer, options: RegisterToolsOption
           warnings: report.warnings,
         });
       } catch (error) {
-        return toErrorResult(`Falló la ejecución del plan '${planId}': ${getErrorMessage(error)}`);
+        const message = getErrorMessage(error);
+        try {
+          const entries = await readdir(outputDir);
+          if (entries.every((entry) => entry === RUN_MARKER_FILENAME)) {
+            await rm(outputDir, { recursive: true, force: true });
+          }
+        } catch {
+          // Ignorar errores de limpieza si el directorio no existe o no es accesible.
+        }
+        onRunnerEvent?.({
+          type: 'run:error',
+          runId,
+          message,
+          occurredAt: new Date().toISOString(),
+        });
+        return toErrorResult(`Falló la ejecución del plan '${planId}': ${message}`);
       } finally {
         runState.activeRuns.delete(runId);
       }
@@ -376,7 +419,7 @@ export const registerMcpTools = (server: McpServer, options: RegisterToolsOption
     },
     async ({ runId }): Promise<CallToolResult> => {
       const cached = runState.reports.get(runId);
-      const record = cached ?? (await readPersistedReport(runsDir, runId));
+      const record = cached ?? (await readPersistedReport(resolveRunsDir(), runId));
       if (!record) {
         return toErrorResult(`No se encontró ningún informe para la ejecución '${runId}'.`);
       }

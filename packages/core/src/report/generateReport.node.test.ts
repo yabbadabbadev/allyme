@@ -174,7 +174,9 @@ describe('generateReport', () => {
 
     expect(html).toContain('Deslizador');
     expect(html).toContain('Lado a lado');
-    expect(html).toContain('type="range"');
+    expect(html).not.toContain('type="range"');
+    expect(html).toContain('role="slider"');
+    expect(html).toContain('aria-label="Comparativa antes y después"');
     expect(html).toContain('Grave');
     expect(html).toContain('color-contrast');
     expect(html).toContain('wcag143');
@@ -446,5 +448,64 @@ describe('generateReport', () => {
     const html = await readFile(report.htmlPath, 'utf8');
     expect(html).not.toContain('javascript:alert(1)');
     expect(html).toContain('Crítico');
+  });
+
+  it('renders an accessible draggable divider instead of an input range below images', async () => {
+    const beforePath = join(tempDir, 'drag-before.png');
+    const afterPath = join(tempDir, 'drag-after.png');
+    const outputDir = join(tempDir, 'report-drag');
+
+    await createSolidPng(beforePath, { r: 255, g: 0, b: 0 });
+    await createSolidPng(afterPath, { r: 0, g: 255, b: 0 });
+
+    const run: TestRunResult = {
+      runId: 'run-drag',
+      planId: 'plan-drag',
+      planName: 'Comparador arrastrable',
+      startedAt: '2027-01-01T12:00:00.000Z',
+      status: 'passed',
+      outputDir,
+      tests: [
+        {
+          testId: 't1',
+          name: 'Comparativa',
+          status: 'passed',
+          durationMs: 100,
+          steps: [
+            {
+              stepId: 's1',
+              label: 'Paso con capturas',
+              status: 'passed',
+              durationMs: 100,
+              beforeScreenshotPath: beforePath,
+              afterScreenshotPath: afterPath,
+              violations: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    const report = await generateReport({ run, outputDir });
+    const html = await readFile(report.htmlPath, 'utf8');
+
+    expect(html).not.toContain('type="range"');
+    expect(html).not.toContain('compare-slider-wrap');
+    expect(html).toContain('role="slider"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain('aria-label="Comparativa antes y después"');
+    expect(html).toContain('aria-valuemin="0"');
+    expect(html).toContain('aria-valuemax="100"');
+    expect(html).toContain('aria-valuenow="50"');
+    expect(html).toContain('aria-valuetext="50% antes"');
+    expect(html).toContain('pointerdown');
+    expect(html).toContain('pointermove');
+    expect(html).toContain('keydown');
+    expect(html).toContain('ArrowLeft');
+    expect(html).toContain('ArrowRight');
+    expect(html).toContain('Home');
+    expect(html).toContain('End');
+    expect(html).toContain('shiftKey');
+    expect(html).toContain('Math.max(0, Math.min(100,');
   });
 });
