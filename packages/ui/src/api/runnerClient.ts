@@ -1,6 +1,35 @@
-import type { RunnerEvent, TestPlan, TestRunResult } from '@allyme/contracts';
+import type { RunnerEvent, ServerEvent, TestPlan, TestRunResult } from '@allyme/contracts';
 
 export type SessionMode = 'ephemeral' | 'persistent';
+
+export interface RetentionPolicy {
+  maxRuns: number;
+  maxAgeDays: number;
+}
+
+export interface AppSettingsPayload {
+  reportsDir: string;
+  defaultReportsDir: string;
+  retention: RetentionPolicy;
+  latestReportRunId: string | null;
+}
+
+export interface UpdateSettingsRequest {
+  reportsDir: string;
+  retention: RetentionPolicy;
+}
+
+export interface OpenReportResponse {
+  ok: true;
+  path: string;
+}
+
+export interface CleanupReportsResponse {
+  ok: true;
+  deletedCount: number;
+  keptActiveCount: number;
+  latestReportRunId: string | null;
+}
 
 export interface PlansPayload {
   plans: TestPlan[];
@@ -46,6 +75,30 @@ function isRunnerEvent(value: unknown): value is RunnerEvent {
     value.type === 'test:finished' ||
     value.type === 'run:finished' ||
     value.type === 'run:error'
+  );
+}
+
+function isServerEvent(value: unknown): value is ServerEvent {
+  if (!isRecord(value) || typeof value.type !== 'string') {
+    return false;
+  }
+  if (value.type === 'plans:updated') {
+    return typeof value.updatedAt === 'string';
+  }
+  return isRunnerEvent(value);
+}
+
+function isRetentionPolicy(value: unknown): value is RetentionPolicy {
+  return isRecord(value) && typeof value.maxRuns === 'number' && typeof value.maxAgeDays === 'number';
+}
+
+function isAppSettingsPayload(value: unknown): value is AppSettingsPayload {
+  return (
+    isRecord(value) &&
+    typeof value.reportsDir === 'string' &&
+    typeof value.defaultReportsDir === 'string' &&
+    isRetentionPolicy(value.retention) &&
+    (value.latestReportRunId === null || typeof value.latestReportRunId === 'string')
   );
 }
 
@@ -138,12 +191,109 @@ export async function openPersistentSession(): Promise<OpenSessionResponse> {
   return { ok: true };
 }
 
-export async function subscribeRunEvents(
-  runId: string,
-  onEvent: (event: RunnerEvent) => void,
+export async function fetchSettings(signal?: AbortSignal): Promise<AppSettingsPayload> {
+  const response = await fetch('/api/settings', { signal });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'No se pudo cargar la configuración'));
+  }
+
+  const data: unknown = await response.json();
+  if (!isAppSettingsPayload(data)) {
+    throw new Error('Respuesta inválida al cargar la configuración');
+  }
+
+  return data;
+}
+
+export async function updateSettings(request: UpdateSettingsRequest): Promise<AppSettingsPayload> {
+  const response = await fetch('/api/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'No se pudo guardar la configuración'));
+  }
+
+  const data: unknown = await response.json();
+  if (!isAppSettingsPayload(data)) {
+    throw new Error('Respuesta inválida al guardar la configuración');
+  }
+
+  return data;
+}
+
+export async function openReport(runId?: string): Promise<OpenReportResponse> {
+  const response = await fetch('/api/reports/open', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(runId ? { runId } : {}),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'No se pudo abrir el informe'));
+  }
+
+  const data: unknown = await response.json();
+  if (!isRecord(data) || typeof data.path !== 'string') {
+    throw new Error('Respuesta inválida al abrir el informe');
+  }
+
+  return { ok: true, path: data.path };
+}
+
+export async function openReportsFolder(): Promise<OpenReportResponse> {
+  const response = await fetch('/api/reports/open-folder', {
+    method: 'POST',
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'No se pudo abrir la carpeta de informes'));
+  }
+
+  const data: unknown = await response.json();
+  if (!isRecord(data) || typeof data.path !== 'string') {
+    throw new Error('Respuesta inválida al abrir la carpeta de informes');
+  }
+
+  return { ok: true, path: data.path };
+}
+
+export async function cleanupReports(): Promise<CleanupReportsResponse> {
+  const response = await fetch('/api/reports/cleanup', {
+    method: 'POST',
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'No se pudo limpiar el historial'));
+  }
+
+  const data: unknown = await response.json();
+  if (
+    !isRecord(data) ||
+    typeof data.deletedCount !== 'number' ||
+    typeof data.keptActiveCount !== 'number' ||
+    (data.latestReportRunId !== null && typeof data.latestReportRunId !== 'string')
+  ) {
+    throw new Error('Respuesta inválida al limpiar el historial');
+  }
+
+  return {
+    ok: true,
+    deletedCount: data.deletedCount,
+    keptActiveCount: data.keptActiveCount,
+    latestReportRunId: data.latestReportRunId,
+  };
+}
+
+async function consumeSseStream<T>(
+  url: string,
+  parse: (value: unknown) => value is T,
+  onEvent: (event: T) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(`/api/runs/${encodeURIComponent(runId)}/events`, {
+  const response = await fetch(url, {
     headers: { Accept: 'text/event-stream' },
     signal,
   });
@@ -178,7 +328,7 @@ export async function subscribeRunEvents(
       const payloadText = dataLines.join('\n');
       try {
         const parsed: unknown = JSON.parse(payloadText);
-        if (isRunnerEvent(parsed)) {
+        if (parse(parsed)) {
           onEvent(parsed);
         }
       } catch {
@@ -201,4 +351,24 @@ export async function subscribeRunEvents(
     buffer += decoder.decode(chunk.value, { stream: true });
     processBuffer();
   }
+}
+
+export async function subscribeRunEvents(
+  runId: string,
+  onEvent: (event: RunnerEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  await consumeSseStream(
+    `/api/runs/${encodeURIComponent(runId)}/events`,
+    isRunnerEvent,
+    onEvent,
+    signal,
+  );
+}
+
+export async function subscribeServerEvents(
+  onEvent: (event: ServerEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  await consumeSseStream('/api/events', isServerEvent, onEvent, signal);
 }
