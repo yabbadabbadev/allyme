@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunnerEvent, ServerEvent, TestPlan, TestRunResult } from '@allyme/contracts';
@@ -1208,5 +1209,405 @@ describe('localApiServer', () => {
     const settingsRes = await fetch(`${server.url}/api/settings`);
     const settingsBody = (await settingsRes.json()) as { latestReportRunId: string | null };
     expect(settingsBody.latestReportRunId).toBe(mcpRunId);
+  });
+});
+
+const rawGet = (
+  baseUrl: string,
+  rawPath: string,
+): Promise<{ status: number; contentType: string; body: string }> =>
+  new Promise((resolvePromise, rejectPromise) => {
+    const parsed = new URL(baseUrl);
+    const req = httpRequest(
+      {
+        hostname: parsed.hostname,
+        port: parsed.port,
+        path: rawPath,
+        method: 'GET',
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => {
+          chunks.push(chunk);
+        });
+        res.on('end', () => {
+          resolvePromise({
+            status: res.statusCode ?? 0,
+            contentType: String(res.headers['content-type'] ?? ''),
+            body: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+      },
+    );
+    req.on('error', rejectPromise);
+    req.end();
+  });
+
+describe('GET /api/artifacts/:runId/tests/:testId/agent-summary.md', () => {
+  it('serves per-test markdown for failed and passed tests, supports HEAD, and persists run-report.json', async () => {
+    const ws = await createWorkspace();
+    const twoTestPlan: TestPlan = {
+      schemaVersion: 1,
+      id: 'plan-dos-tests',
+      name: 'Auditoría de dos pruebas',
+      baseUrl: 'https://example.com/app',
+      locale: 'es',
+      tests: [
+        {
+          id: 'test-failed',
+          name: 'Formulario de contacto',
+          steps: [
+            {
+              id: 'step-form',
+              type: 'navigate',
+              label: 'Abrir formulario',
+              url: 'https://example.com/app/contacto',
+              captureScreenshots: true,
+            },
+          ],
+        },
+        {
+          id: 'test-passed',
+          name: 'Página de ayuda',
+          steps: [
+            {
+              id: 'step-help',
+              type: 'navigate',
+              label: 'Abrir ayuda',
+              url: 'https://example.com/app/ayuda',
+              captureScreenshots: true,
+            },
+          ],
+        },
+      ],
+    };
+    await writeFile(
+      join(ws.plansDir, `${twoTestPlan.id}.json`),
+      JSON.stringify(twoTestPlan),
+      'utf8',
+    );
+
+    let capturedOutputDir = '';
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: ws.runsDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+      runner: {
+        executePlan: async (options) => {
+          capturedOutputDir = options.outputDir;
+          const result: TestRunResult = {
+            runId: 'core-two-tests',
+            planId: options.plan.id,
+            planName: options.plan.name,
+            startedAt: '2027-01-02T10:00:00.000Z',
+            finishedAt: '2027-01-02T10:00:01.200Z',
+            status: 'failed',
+            outputDir: options.outputDir,
+            tests: [
+              {
+                testId: 'test-failed',
+                name: 'Formulario de contacto',
+                status: 'failed',
+                durationMs: 700,
+                steps: [
+                  {
+                    stepId: 'step-form',
+                    label: 'Abrir formulario',
+                    status: 'failed',
+                    durationMs: 700,
+                    violations: [
+                      {
+                        id: 'color-contrast',
+                        impact: 'serious',
+                        help: 'Los elementos deben tener suficiente contraste de color',
+                        description: 'El contraste del botón enviar es insuficiente.',
+                        helpUrl: 'https://example.com/rules/color-contrast',
+                        wcagTags: ['wcag2aa', 'wcag143'],
+                        selector: 'button.submit',
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                testId: 'test-passed',
+                name: 'Página de ayuda',
+                status: 'passed',
+                durationMs: 500,
+                steps: [
+                  {
+                    stepId: 'step-help',
+                    label: 'Abrir ayuda',
+                    status: 'passed',
+                    durationMs: 500,
+                    violations: [],
+                  },
+                ],
+              },
+            ],
+          };
+          options.onEvent?.({
+            type: 'run:finished',
+            runId: result.runId,
+            result,
+          });
+          return result;
+        },
+        generateReport: async (options) => createStubReport(options.outputDir),
+        openInteractiveSession: vi.fn(async () => ({ close: async () => undefined })),
+      },
+    });
+    activeServers.push(server);
+
+    const startRes = await fetch(`${server.url}/api/runs`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ planId: twoTestPlan.id, sessionMode: 'ephemeral' }),
+    });
+    expect(startRes.status).toBe(201);
+    const { runId } = (await startRes.json()) as { runId: string };
+
+    // Wait for run completion
+    const eventsRes = await fetch(`${server.url}/api/runs/${runId}/events`);
+    await eventsRes.text();
+
+    // Verify run-report.json persisted in outputDir
+    const persistedRaw = await readFile(join(capturedOutputDir, 'run-report.json'), 'utf8');
+    const persisted = JSON.parse(persistedRaw) as {
+      run: TestRunResult;
+      baseUrl?: string;
+      report: GeneratedReport;
+    };
+    expect(persisted.baseUrl).toBe('https://example.com/app');
+    expect(persisted.run.tests).toHaveLength(2);
+    expect(persisted.report.htmlPath).toContain('artifact.html');
+
+    // Failed test markdown
+    const failedRes = await fetch(
+      `${server.url}/api/artifacts/${runId}/tests/test-failed/agent-summary.md`,
+    );
+    expect(failedRes.status).toBe(200);
+    expect(failedRes.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    expect(failedRes.headers.get('x-content-type-options')).toBe('nosniff');
+    const failedMd = await failedRes.text();
+    expect(failedMd).toContain('test-failed');
+    expect(failedMd).toContain('https://example.com/app');
+    expect(failedMd).toContain('color-contrast');
+    expect(failedMd).not.toContain('test-passed');
+    expect(failedMd).not.toContain('Página de ayuda');
+
+    // Passed test markdown
+    const passedRes = await fetch(
+      `${server.url}/api/artifacts/${runId}/tests/test-passed/agent-summary.md`,
+    );
+    expect(passedRes.status).toBe(200);
+    expect(passedRes.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    const passedMd = await passedRes.text();
+    expect(passedMd).toContain('test-passed');
+    expect(passedMd).toContain('https://example.com/app');
+    expect(passedMd).not.toContain('color-contrast');
+    expect(passedMd).not.toContain('test-failed');
+
+    // HEAD request returns 200 with empty body
+    const headRes = await fetch(
+      `${server.url}/api/artifacts/${runId}/tests/test-failed/agent-summary.md`,
+      { method: 'HEAD' },
+    );
+    expect(headRes.status).toBe(200);
+    expect(headRes.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    expect(await headRes.text()).toBe('');
+  });
+
+  it('serves per-test markdown from legacy disk run-report.json after restart without baseUrl line', async () => {
+    const ws = await createWorkspace();
+    const runId = 'run-1700000000001-deadbeef';
+    const runDir = join(ws.runsDir, runId);
+    await mkdir(runDir, { recursive: true });
+
+    const legacyReport = {
+      run: {
+        runId,
+        planId: 'plan-legacy',
+        planName: 'Plan heredado',
+        startedAt: '2027-01-01T08:00:00.000Z',
+        finishedAt: '2027-01-01T08:00:01.000Z',
+        status: 'passed',
+        outputDir: runDir,
+        tests: [
+          {
+            testId: 'test-legacy-1',
+            name: 'Inicio heredado',
+            status: 'passed',
+            durationMs: 300,
+            steps: [
+              {
+                stepId: 'step-1',
+                label: 'Abrir inicio',
+                status: 'passed',
+                durationMs: 300,
+                violations: [],
+              },
+            ],
+          },
+        ],
+      },
+      report: {
+        htmlPath: join(runDir, 'artifact.html'),
+        markdownPath: join(runDir, 'artifact.md'),
+        videoAttachments: [],
+        warnings: [],
+      },
+    };
+    await writeFile(join(runDir, 'run-report.json'), JSON.stringify(legacyReport), 'utf8');
+
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: ws.runsDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+    });
+    activeServers.push(server);
+
+    const res = await fetch(
+      `${server.url}/api/artifacts/${runId}/tests/test-legacy-1/agent-summary.md`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    const markdown = await res.text();
+    expect(markdown).toContain('test-legacy-1');
+    expect(markdown).toContain('Plan heredado');
+    expect(markdown).not.toContain('URL base');
+  });
+
+  it('returns 404 JSON for missing testId or missing runId', async () => {
+    const ws = await createWorkspace();
+    const runId = 'run-1700000000002-abcdef12';
+    const runDir = join(ws.runsDir, runId);
+    await mkdir(runDir, { recursive: true });
+    await writeFile(
+      join(runDir, 'run-report.json'),
+      JSON.stringify({
+        run: {
+          runId,
+          planId: 'plan-1',
+          planName: 'Plan 1',
+          startedAt: '2027-01-01T08:00:00.000Z',
+          status: 'passed',
+          outputDir: runDir,
+          tests: [
+            {
+              testId: 'existing-test',
+              name: 'Existente',
+              status: 'passed',
+              durationMs: 100,
+              steps: [],
+            },
+          ],
+        },
+        report: {},
+      }),
+      'utf8',
+    );
+
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: ws.runsDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+    });
+    activeServers.push(server);
+
+    const missingTestRes = await fetch(
+      `${server.url}/api/artifacts/${runId}/tests/does-not-exist/agent-summary.md`,
+    );
+    expect(missingTestRes.status).toBe(404);
+    expect(missingTestRes.headers.get('content-type')).toContain('application/json');
+
+    const missingRunRes = await fetch(
+      `${server.url}/api/artifacts/run-missing/tests/existing-test/agent-summary.md`,
+    );
+    expect(missingRunRes.status).toBe(404);
+    expect(missingRunRes.headers.get('content-type')).toContain('application/json');
+  });
+
+  it('returns 400 JSON for path traversal segments in runId or testId', async () => {
+    const ws = await createWorkspace();
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: ws.runsDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+    });
+    activeServers.push(server);
+
+    const traversalPaths = [
+      '/api/artifacts/../tests/test-1/agent-summary.md',
+      '/api/artifacts/run-1/tests/../agent-summary.md',
+      '/api/artifacts/%2e%2e/tests/test-1/agent-summary.md',
+      '/api/artifacts/run-1/tests/%2e%2e/agent-summary.md',
+      '/api/artifacts/a%2fb/tests/test-1/agent-summary.md',
+      '/api/artifacts/run-1/tests/a%2fb/agent-summary.md',
+      '/api/artifacts/a%5cb/tests/test-1/agent-summary.md',
+      '/api/artifacts/run-1/tests/a%5cb/agent-summary.md',
+    ];
+
+    for (const rawPath of traversalPaths) {
+      const res = await rawGet(server.url, rawPath);
+      expect(res.status, `expected 400 for ${rawPath}`).toBe(400);
+      expect(res.contentType).toContain('application/json');
+      const body = JSON.parse(res.body) as { message: string };
+      expect(body.message).toBe('Ruta de artefacto inválida.');
+    }
+  });
+
+  it('returns 404 JSON (never 500) for corrupt run-report.json', async () => {
+    const ws = await createWorkspace();
+    const invalidJsonRunId = 'run-1700000000003-11111111';
+    const invalidJsonDir = join(ws.runsDir, invalidJsonRunId);
+    await mkdir(invalidJsonDir, { recursive: true });
+    await writeFile(join(invalidJsonDir, 'run-report.json'), '{not-valid-json', 'utf8');
+
+    const missingTestsRunId = 'run-1700000000004-22222222';
+    const missingTestsDir = join(ws.runsDir, missingTestsRunId);
+    await mkdir(missingTestsDir, { recursive: true });
+    await writeFile(
+      join(missingTestsDir, 'run-report.json'),
+      JSON.stringify({
+        run: {
+          runId: missingTestsRunId,
+          planId: 'plan-1',
+          planName: 'Plan 1',
+          startedAt: '2027-01-01T08:00:00.000Z',
+        },
+        report: {},
+      }),
+      'utf8',
+    );
+
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: ws.runsDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+    });
+    activeServers.push(server);
+
+    const invalidJsonRes = await fetch(
+      `${server.url}/api/artifacts/${invalidJsonRunId}/tests/test-1/agent-summary.md`,
+    );
+    expect(invalidJsonRes.status).toBe(404);
+    expect(invalidJsonRes.headers.get('content-type')).toContain('application/json');
+
+    const missingTestsRes = await fetch(
+      `${server.url}/api/artifacts/${missingTestsRunId}/tests/test-1/agent-summary.md`,
+    );
+    expect(missingTestsRes.status).toBe(404);
+    expect(missingTestsRes.headers.get('content-type')).toContain('application/json');
   });
 });
