@@ -48,6 +48,7 @@ export interface ReportViewModel {
   runId: string;
   planId: string;
   planName: string;
+  baseUrl?: string;
   startedAt: string;
   finishedAt?: string;
   status: TestRunStatus;
@@ -152,14 +153,14 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-function serializeJsonForScript(data: Record<string, string>): string {
+export function serializeJsonForScript(data: unknown): string {
   return JSON.stringify(data)
     .replaceAll('<', '\\u003c')
     .replaceAll('\u2028', '\\u2028')
     .replaceAll('\u2029', '\\u2029');
 }
 
-function sanitizeHttpUrl(rawUrl: string): string | undefined {
+export function sanitizeHttpUrl(rawUrl: string): string | undefined {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
@@ -306,6 +307,51 @@ main {
   margin: 8px 0 0;
   color: var(--text-muted);
   font-size: 0.9rem;
+}
+
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.report-action-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.report-action-btn:hover {
+  border-color: var(--accent);
+}
+
+.report-action-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.report-action-btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.report-actions__status {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
 }
 
 .summary-grid {
@@ -794,6 +840,114 @@ const REPORT_SCRIPT = `
       }
     })(compareBlocks[j]);
   }
+
+  var summaryEl = document.getElementById('allyme-agent-summary');
+  var statusEl = document.querySelector('[data-agent-md-status]');
+  var copyBtn = document.querySelector('[data-action="copy-agent-md"]');
+  var downloadBtn = document.querySelector('[data-action="download-agent-md"]');
+  var summaryText = '';
+
+  if (summaryEl && summaryEl.textContent) {
+    try {
+      var parsedSummary = JSON.parse(summaryEl.textContent);
+      if (typeof parsedSummary === 'string') {
+        summaryText = parsedSummary;
+      }
+    } catch (_err) {
+      summaryText = '';
+    }
+  }
+
+  var statusTimer = 0;
+  function announceStatus(message) {
+    if (!statusEl) {
+      return;
+    }
+    statusEl.textContent = message;
+    if (statusTimer) {
+      window.clearTimeout(statusTimer);
+    }
+    statusTimer = window.setTimeout(function () {
+      if (statusEl.textContent === message) {
+        statusEl.textContent = '';
+      }
+    }, 3000);
+  }
+
+  function fallbackCopyText(text) {
+    var textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    var ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch (_err) {
+      ok = false;
+    }
+    document.body.removeChild(textarea);
+    return ok;
+  }
+
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      if (!summaryText) {
+        announceStatus('No hay resumen Markdown disponible.');
+        return;
+      }
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(summaryText).then(
+          function () {
+            announceStatus('Copiado al portapapeles');
+          },
+          function () {
+            announceStatus(
+              fallbackCopyText(summaryText)
+                ? 'Copiado al portapapeles'
+                : 'No se pudo copiar el resumen.',
+            );
+          },
+        );
+        return;
+      }
+      announceStatus(
+        fallbackCopyText(summaryText)
+          ? 'Copiado al portapapeles'
+          : 'No se pudo copiar el resumen.',
+      );
+    });
+  }
+
+  if (downloadBtn) {
+    downloadBtn.addEventListener('click', function () {
+      if (!summaryText) {
+        announceStatus('No hay resumen Markdown disponible.');
+        return;
+      }
+      var filename = downloadBtn.getAttribute('data-filename') || 'agent-summary.md';
+      try {
+        var blob = new Blob([summaryText], { type: 'text/markdown;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(function () {
+          URL.revokeObjectURL(url);
+        }, 0);
+        announceStatus('Resumen descargado');
+      } catch (_err) {
+        announceStatus('No se pudo descargar el resumen.');
+      }
+    });
+  }
 })();
 `;
 
@@ -953,7 +1107,20 @@ function renderTest(test: ReportTestView, testIndex: number): string {
 </section>`;
 }
 
-export function renderHtmlReport(model: ReportViewModel): string {
+export interface RenderHtmlReportOptions {
+  agentMarkdown?: string;
+}
+
+function buildAgentSummaryFilename(runId: string): string {
+  const safeId = runId.replaceAll(/[^a-zA-Z0-9._-]/g, '-').replaceAll(/-+/g, '-');
+  const trimmed = safeId.replace(/^-+|-+$/g, '');
+  return trimmed.length > 0 ? `allyme-resumen-${trimmed}.md` : 'agent-summary.md';
+}
+
+export function renderHtmlReport(
+  model: ReportViewModel,
+  options: RenderHtmlReportOptions = {},
+): string {
   const warningsMarkup =
     model.warnings.length > 0
       ? `<section class="warnings-box" aria-label="Avisos del informe">
@@ -970,7 +1137,18 @@ export function renderHtmlReport(model: ReportViewModel): string {
       : '<p class="empty-state">No se ejecutaron tests en este plan.</p>';
 
   const assetJson = serializeJsonForScript(model.assets);
+  const agentMarkdown = options.agentMarkdown ?? '';
+  const agentSummaryJson = serializeJsonForScript(agentMarkdown);
+  const agentSummaryFilename = buildAgentSummaryFilename(model.runId);
   const finishedText = model.finishedAt ? ` · Fin: ${escapeHtml(model.finishedAt)}` : '';
+  const actionsMarkup =
+    agentMarkdown.length > 0
+      ? `<div class="report-actions" role="group" aria-label="Resumen Markdown para agentes">
+        <button type="button" class="report-action-btn report-action-btn--primary" data-action="copy-agent-md">Copiar Markdown</button>
+        <button type="button" class="report-action-btn" data-action="download-agent-md" data-filename="${escapeHtml(agentSummaryFilename)}">Descargar .md</button>
+        <p class="report-actions__status" role="status" aria-live="polite" data-agent-md-status></p>
+      </div>`
+      : '';
 
   return `<!doctype html>
 <html lang="es">
@@ -992,6 +1170,7 @@ export function renderHtmlReport(model: ReportViewModel): string {
         </div>
       </div>
       <p class="report-meta">Ejecución: <code>${escapeHtml(model.runId)}</code> · Plan: <code>${escapeHtml(model.planId)}</code> · Inicio: ${escapeHtml(model.startedAt)}${finishedText}</p>
+      ${actionsMarkup}
       <div class="summary-grid">
         <div class="summary-card">
           <span class="summary-card__label">Tests totales</span>
@@ -1019,6 +1198,7 @@ export function renderHtmlReport(model: ReportViewModel): string {
     ${testsMarkup}
   </main>
   <script id="allyme-assets" type="application/json">${assetJson}</script>
+  <script id="allyme-agent-summary" type="application/json">${agentSummaryJson}</script>
   <script>${REPORT_SCRIPT}</script>
 </body>
 </html>

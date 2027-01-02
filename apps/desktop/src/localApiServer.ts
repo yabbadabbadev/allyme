@@ -467,7 +467,12 @@ export const startLocalApiServer = async (
             runId: basename(runOptions.outputDir),
           };
         },
-        generateReport: (run, outputDir) => runner.generateReport({ run, outputDir }),
+        generateReport: (run, outputDir, reportOptions) =>
+          runner.generateReport({
+            run,
+            outputDir,
+            ...(reportOptions?.baseUrl !== undefined ? { baseUrl: reportOptions.baseUrl } : {}),
+          }),
       },
     });
   }
@@ -544,7 +549,7 @@ export const startLocalApiServer = async (
           },
         });
 
-        await runner.generateReport({ run: rawResult, outputDir });
+        await runner.generateReport({ run: rawResult, outputDir, baseUrl: plan.baseUrl });
 
         const finalEvent: RunnerEvent = pendingFinishedEvent ?? {
           type: 'run:finished',

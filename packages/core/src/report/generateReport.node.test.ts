@@ -41,6 +41,16 @@ function extractAssetMap(html: string): Record<string, string> {
   return JSON.parse(match[1]) as Record<string, string>;
 }
 
+function extractAgentSummary(html: string): string {
+  const match = html.match(
+    /<script id="allyme-agent-summary" type="application\/json">([\s\S]*?)<\/script>/,
+  );
+  if (!match?.[1]) {
+    throw new Error('No se encontró el resumen #allyme-agent-summary en artifact.html');
+  }
+  return JSON.parse(match[1]) as string;
+}
+
 describe('generateReport', () => {
   let tempDir = '';
 
@@ -132,10 +142,11 @@ describe('generateReport', () => {
       ],
     };
 
-    const result = await generateReport({ run, outputDir });
+    const result = await generateReport({ run, outputDir, baseUrl: 'https://example.com' });
 
     expect(result.htmlPath).toBe(join(outputDir, 'artifact.html'));
     expect(result.markdownPath).toBe(join(outputDir, 'artifact.md'));
+    expect(result.agentMarkdownPath).toBe(join(outputDir, 'agent-summary.md'));
     expect(result.videoAttachments).toEqual([videoPath]);
     expect(result.oversizedVideos).toEqual([]);
     expect(result.exceedsHtmlLimit).toBe(false);
@@ -183,6 +194,23 @@ describe('generateReport', () => {
     expect(markdown).toContain('login-flow.webm');
     expect(markdown).toContain('color-contrast');
     expect(markdown).toContain('Grave');
+
+    const agentMarkdown = await readFile(result.agentMarkdownPath, 'utf8');
+    expect(agentMarkdown).toContain('# Resumen para agente:');
+    expect(agentMarkdown).toContain('`https://example.com/`');
+    expect(agentMarkdown).toContain('### Grave');
+    expect(agentMarkdown).toContain('`color-contrast`');
+    expect(agentMarkdown).toContain('`#submit-btn > span`');
+    expect(agentMarkdown).not.toContain('data:image/');
+    expect(extractAgentSummary(html)).toBe(agentMarkdown);
+
+    expect(html).toContain('Copiar Markdown');
+    expect(html).toContain('Descargar .md');
+    expect(html).toContain('data-action="copy-agent-md"');
+    expect(html).toContain('data-action="download-agent-md"');
+    expect(html).toContain('role="status"');
+    expect(html).toContain('execCommand');
+    expect(html).toContain('new Blob(');
   });
 
   it('flags videos exceeding default 10 MiB limit without attaching them or throwing', async () => {
@@ -370,6 +398,9 @@ describe('generateReport', () => {
     expect(await readFile(reportA.htmlPath, 'utf8')).toBe(await readFile(reportB.htmlPath, 'utf8'));
     expect(await readFile(reportA.markdownPath, 'utf8')).toBe(
       await readFile(reportB.markdownPath, 'utf8'),
+    );
+    expect(await readFile(reportA.agentMarkdownPath, 'utf8')).toBe(
+      await readFile(reportB.agentMarkdownPath, 'utf8'),
     );
   });
 

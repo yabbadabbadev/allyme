@@ -1,4 +1,5 @@
-import { post } from '@yabbadabbadev/pepito';
+import { get, post } from '@yabbadabbadev/pepito';
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 import {
   clickNextStep,
@@ -16,7 +17,7 @@ import {
   selectTestRow,
   switchCompareMode,
 } from '@/tests/flows/helpers.ts';
-import { defaultMcpUrl } from '@/mocks/handlers.ts';
+import { defaultAgentSummaryMarkdown, defaultMcpUrl } from '@/mocks/handlers.ts';
 
 describe('Flujo principal del runner de accesibilidad', () => {
   it('carga la tabla de tests, ejecuta con Reproducir y muestra evidencia WCAG, comparativa y vídeo', async () => {
@@ -163,6 +164,71 @@ describe('Flujo principal del runner de accesibilidad', () => {
     await expect(post('/api/session/open')).toHaveBeenRequested();
     await expect
       .element(screen.getByText(/sesión persistente lista para iniciar sesión/i))
+      .toBeVisible();
+
+    await expect.network().toHaveNoUnhandledRequests();
+  });
+
+  it('habilita Copiar resumen MD y Descargar .md al terminar una ejecución y confirma la acción', async () => {
+    const screen = await mountRunnerApp({
+      network: [
+        ...createCompletedRunHandlers(),
+        http.get('/api/artifacts/:runId/agent-summary.md', () => {
+          return new HttpResponse(defaultAgentSummaryMarkdown, {
+            status: 200,
+            headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+          });
+        }),
+      ],
+    });
+
+    await expectPlansLoaded();
+
+    const copyBtn = screen.getByRole('button', { name: /copiar resumen md/i });
+    const downloadBtn = screen.getByRole('button', { name: /descargar \.md/i });
+    await expect.element(copyBtn).toBeDisabled();
+    await expect.element(downloadBtn).toBeDisabled();
+
+    await clickPlay(screen);
+    await expect.element(screen.getByText('Fallido').first()).toBeVisible();
+    await expect.element(copyBtn).toBeEnabled();
+    await expect.element(downloadBtn).toBeEnabled();
+
+    await copyBtn.click();
+    await expect(get('/api/artifacts/run-1/agent-summary.md')).toHaveBeenRequested();
+    await expect
+      .element(screen.getByRole('status').filter({ hasText: /copiado al portapapeles/i }))
+      .toBeVisible();
+
+    await downloadBtn.click();
+    await expect
+      .element(screen.getByRole('status').filter({ hasText: /resumen descargado/i }))
+      .toBeVisible();
+
+    await expect.network().toHaveNoUnhandledRequests();
+  });
+
+  it('muestra un aviso accesible si agent-summary.md no está disponible', async () => {
+    const screen = await mountRunnerApp({
+      network: [
+        ...createCompletedRunHandlers(),
+        http.get('/api/artifacts/:runId/agent-summary.md', () => {
+          return HttpResponse.json({ message: 'No encontrado' }, { status: 404 });
+        }),
+      ],
+    });
+
+    await clickPlay(screen);
+    await expect.element(screen.getByText('Fallido').first()).toBeVisible();
+
+    const copyBtn = screen.getByRole('button', { name: /copiar resumen md/i });
+    await expect.element(copyBtn).toBeEnabled();
+    await copyBtn.click();
+
+    await expect
+      .element(
+        screen.getByRole('status').filter({ hasText: /no se pudo cargar el resumen markdown/i }),
+      )
       .toBeVisible();
 
     await expect.network().toHaveNoUnhandledRequests();

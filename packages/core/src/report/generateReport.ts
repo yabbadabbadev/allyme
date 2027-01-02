@@ -1,6 +1,7 @@
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { TestRunResult } from '@allyme/contracts';
+import { renderAgentMarkdownSummary } from './agentMarkdownTemplate.ts';
 import type {
   ReportStepView,
   ReportSummary,
@@ -20,6 +21,7 @@ export const DEFAULT_MAX_VIDEO_BYTES = 10 * 1024 * 1024;
 export interface GenerateReportOptions {
   run: TestRunResult;
   outputDir: string;
+  baseUrl?: string;
   imageFormat?: ReportImageFormat;
   imageQuality?: number;
   maxHtmlBytes?: number;
@@ -29,6 +31,7 @@ export interface GenerateReportOptions {
 export interface GeneratedReport {
   htmlPath: string;
   markdownPath: string;
+  agentMarkdownPath: string;
   videoAttachments: string[];
   htmlBytes: number;
   warnings: string[];
@@ -191,6 +194,7 @@ export async function generateReport(options: GenerateReportOptions): Promise<Ge
     runId: options.run.runId,
     planId: options.run.planId,
     planName: options.run.planName,
+    ...(options.baseUrl !== undefined ? { baseUrl: options.baseUrl } : {}),
     startedAt: options.run.startedAt,
     finishedAt: options.run.finishedAt,
     status: options.run.status,
@@ -201,7 +205,12 @@ export async function generateReport(options: GenerateReportOptions): Promise<Ge
     tests: testViews,
   };
 
-  let html = renderHtmlReport(baseModel);
+  let agentMarkdown = renderAgentMarkdownSummary({
+    model: baseModel,
+    attachedVideoNames,
+    oversizedVideos: oversizedVideoEntries,
+  });
+  let html = renderHtmlReport(baseModel, { agentMarkdown });
   let htmlBytes = Buffer.byteLength(html, 'utf8');
   const exceedsHtmlLimit = htmlBytes > maxHtmlBytes;
 
@@ -209,10 +218,16 @@ export async function generateReport(options: GenerateReportOptions): Promise<Ge
     warnings.push(
       `El informe "artifact.html" (${formatMiB(htmlBytes)}) supera el límite de ${formatMiB(maxHtmlBytes)} para GitHub PR Artifacts.`,
     );
-    html = renderHtmlReport({
+    const updatedModel: ReportViewModel = {
       ...baseModel,
       warnings,
+    };
+    agentMarkdown = renderAgentMarkdownSummary({
+      model: updatedModel,
+      attachedVideoNames,
+      oversizedVideos: oversizedVideoEntries,
     });
+    html = renderHtmlReport(updatedModel, { agentMarkdown });
     htmlBytes = Buffer.byteLength(html, 'utf8');
   }
 
@@ -231,13 +246,16 @@ export async function generateReport(options: GenerateReportOptions): Promise<Ge
 
   const htmlPath = join(options.outputDir, 'artifact.html');
   const markdownPath = join(options.outputDir, 'artifact.md');
+  const agentMarkdownPath = join(options.outputDir, 'agent-summary.md');
 
   await writeFile(htmlPath, html, 'utf8');
   await writeFile(markdownPath, markdown, 'utf8');
+  await writeFile(agentMarkdownPath, agentMarkdown, 'utf8');
 
   return {
     htmlPath,
     markdownPath,
+    agentMarkdownPath,
     videoAttachments,
     htmlBytes,
     warnings,

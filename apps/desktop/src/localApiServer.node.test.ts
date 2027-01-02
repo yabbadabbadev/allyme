@@ -107,6 +107,7 @@ const parseSseEvents = (rawBody: string): RunnerEvent[] => {
 const createStubReport = (outputDir: string): GeneratedReport => ({
   htmlPath: join(outputDir, 'artifact.html'),
   markdownPath: join(outputDir, 'artifact.md'),
+  agentMarkdownPath: join(outputDir, 'agent-summary.md'),
   videoAttachments: [],
   htmlBytes: 128,
   warnings: [],
@@ -276,9 +277,11 @@ describe('localApiServer', () => {
 
   it('runs a plan, streams SSE events, rewrites artifact paths, and generates report', async () => {
     const ws = await createWorkspace();
-    const generateReportMock = vi.fn(async (options: { run: TestRunResult; outputDir: string }) => {
-      return createStubReport(options.outputDir);
-    });
+    const generateReportMock = vi.fn(
+      async (options: { run: TestRunResult; outputDir: string; baseUrl?: string }) => {
+        return createStubReport(options.outputDir);
+      },
+    );
 
     const executePlanMock = vi.fn(async (options: RunPlanOptions): Promise<TestRunResult> => {
       const runId = 'core-run-1';
@@ -406,6 +409,7 @@ describe('localApiServer', () => {
     expect(generateReportMock).toHaveBeenCalledTimes(1);
     const reportCall = generateReportMock.mock.calls[0]?.[0];
     expect(reportCall?.run.tests[0]?.steps[0]?.afterScreenshotPath).toContain(ws.runsDir);
+    expect(reportCall?.baseUrl).toBe(samplePlan.baseUrl);
   });
 
   it('emits run:error before run:finished when generateReport fails', async () => {
