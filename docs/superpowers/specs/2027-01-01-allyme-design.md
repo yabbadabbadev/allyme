@@ -110,7 +110,7 @@ Alineados con las convenciones del autor:
 - **React 19:** componentes como funciones flecha con retorno explícito `ReactElement`, imports directos desde `'react'` (sin `FC`/`React.FC` ni `React.*`), componentes pequeños (~150–200 líneas) con `.css` local y Context Providers `{ state, actions, meta }`.
 - **Lint & Format:** `oxlint --deny-warnings` + `oxfmt` (nunca Prettier).
 - **Testing Outside-In:** Vitest Browser Mode (`@vitest/browser-playwright`) + **`@yabbadabbadev/pepito`** + **MSW** para flujos observables de UI (`src/tests/flows/*.browser.test.tsx`, locators semánticos, helpers en `helpers.ts`, sin mocks internos); tests unitarios en Node (`--project node`) reservados para módulos puros, scripts y motor `packages/core`.
-- **Decision Guards:** `DECISIONS.md` con referencias `// DEC-XXX` en código.
+- **Decision Guards:** `docs/adr/` (MADR) con referencias `// ADR-XXXX` en código.
 - **Documentación para agentes:** `AGENTS.md` + `docs/references/` + `README.md` con instrucciones claras de instalación del MCP y ejecución.
 
 ### Decisiones tomadas por el diseñador *(revisables al aprobar)*
