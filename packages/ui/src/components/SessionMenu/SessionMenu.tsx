@@ -103,11 +103,8 @@ export const SessionMenu = (): ReactElement => {
       {popover.isOpen && (
         <div
           ref={popover.panelRef}
-          className={
-            popover.align === 'left'
-              ? 'toolbar-popover toolbar-popover--align-left session-menu__popover'
-              : 'toolbar-popover session-menu__popover'
-          }
+          className="toolbar-popover session-menu__popover"
+          style={popover.panelStyle}
           role="dialog"
           aria-label="Sesión"
         >

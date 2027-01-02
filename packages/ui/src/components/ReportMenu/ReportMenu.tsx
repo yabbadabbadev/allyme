@@ -147,11 +147,8 @@ export const ReportMenu = (): ReactElement => {
       {popover.isOpen && (
         <div
           ref={popover.panelRef}
-          className={
-            popover.align === 'left'
-              ? 'toolbar-popover toolbar-popover--align-left report-menu__dropdown'
-              : 'toolbar-popover report-menu__dropdown'
-          }
+          className="toolbar-popover report-menu__dropdown"
+          style={popover.panelStyle}
           role="menu"
           aria-label="Opciones de informe"
         >

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { RefObject } from 'react';
+import type { CSSProperties, RefObject } from 'react';
 
 export interface UseDismissablePopoverOptions {
   onClose?: () => void;
@@ -7,7 +7,7 @@ export interface UseDismissablePopoverOptions {
 
 export interface DismissablePopoverState {
   isOpen: boolean;
-  align: 'left' | 'right';
+  panelStyle: CSSProperties | undefined;
   setIsOpen: (next: boolean) => void;
   toggle: () => void;
   close: (restoreFocus?: boolean) => void;
@@ -16,12 +16,14 @@ export interface DismissablePopoverState {
   panelRef: RefObject<HTMLDivElement | null>;
 }
 
+const VIEWPORT_MARGIN_PX = 8;
+
 export function useDismissablePopover(
   options: UseDismissablePopoverOptions = {},
 ): DismissablePopoverState {
   const { onClose } = options;
   const [isOpen, setIsOpenState] = useState<boolean>(false);
-  const [align, setAlign] = useState<'left' | 'right'>('right');
+  const [panelStyle, setPanelStyle] = useState<CSSProperties | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -33,6 +35,7 @@ export function useDismissablePopover(
 
   const close = useCallback((restoreFocus = false): void => {
     setIsOpenState(false);
+    setPanelStyle(undefined);
     onCloseRef.current?.();
     if (restoreFocus) {
       triggerRef.current?.focus();
@@ -42,6 +45,7 @@ export function useDismissablePopover(
   const setIsOpen = useCallback((next: boolean): void => {
     setIsOpenState(next);
     if (!next) {
+      setPanelStyle(undefined);
       onCloseRef.current?.();
     }
   }, []);
@@ -49,6 +53,7 @@ export function useDismissablePopover(
   const toggle = useCallback((): void => {
     setIsOpenState((prev) => {
       if (prev) {
+        setPanelStyle(undefined);
         onCloseRef.current?.();
       }
       return !prev;
@@ -60,30 +65,38 @@ export function useDismissablePopover(
       return;
     }
 
-    const updateAlignment = (): void => {
+    const updatePosition = (): void => {
+      const container = containerRef.current;
       const trigger = triggerRef.current;
       const panel = panelRef.current;
-      if (!trigger || !panel) {
+      if (!container || !trigger || !panel) {
         return;
       }
+
+      const containerRect = container.getBoundingClientRect();
       const triggerRect = trigger.getBoundingClientRect();
       const panelWidth = panel.getBoundingClientRect().width;
-      const fitsOnRight = triggerRect.right - panelWidth >= 8;
-      const fitsOnLeft = triggerRect.left + panelWidth <= window.innerWidth - 8;
+      const desiredViewportLeft = triggerRect.right - panelWidth;
+      const maxViewportLeft = Math.max(
+        VIEWPORT_MARGIN_PX,
+        window.innerWidth - panelWidth - VIEWPORT_MARGIN_PX,
+      );
+      const clampedViewportLeft = Math.min(
+        Math.max(desiredViewportLeft, VIEWPORT_MARGIN_PX),
+        maxViewportLeft,
+      );
+      const relativeLeft = Math.round(clampedViewportLeft - containerRect.left);
 
-      if (fitsOnRight) {
-        setAlign('right');
-      } else if (fitsOnLeft) {
-        setAlign('left');
-      } else {
-        setAlign(triggerRect.left < window.innerWidth - triggerRect.right ? 'left' : 'right');
-      }
+      setPanelStyle({
+        left: `${relativeLeft}px`,
+        right: 'auto',
+      });
     };
 
-    updateAlignment();
-    window.addEventListener('resize', updateAlignment);
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
     return () => {
-      window.removeEventListener('resize', updateAlignment);
+      window.removeEventListener('resize', updatePosition);
     };
   }, [isOpen]);
 
@@ -122,7 +135,7 @@ export function useDismissablePopover(
 
   return {
     isOpen,
-    align,
+    panelStyle,
     setIsOpen,
     toggle,
     close,

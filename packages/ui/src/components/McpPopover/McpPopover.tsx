@@ -46,11 +46,8 @@ export const McpPopover = (): ReactElement | null => {
       {popover.isOpen && (
         <div
           ref={popover.panelRef}
-          className={
-            popover.align === 'left'
-              ? 'toolbar-popover toolbar-popover--align-left mcp-popover__panel'
-              : 'toolbar-popover mcp-popover__panel'
-          }
+          className="toolbar-popover mcp-popover__panel"
+          style={popover.panelStyle}
           role="dialog"
           aria-label="Servidor MCP local"
         >
