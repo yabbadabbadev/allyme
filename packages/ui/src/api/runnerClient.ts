@@ -193,13 +193,15 @@ export async function openPersistentSession(): Promise<OpenSessionResponse> {
   return { ok: true };
 }
 
-export async function fetchAgentSummaryMarkdown(
+export async function fetchTestAgentSummaryMarkdown(
   runId: string,
+  testId: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const response = await fetch(`/api/artifacts/${encodeURIComponent(runId)}/agent-summary.md`, {
-    signal,
-  });
+  const response = await fetch(
+    `/api/artifacts/${encodeURIComponent(runId)}/tests/${encodeURIComponent(testId)}/agent-summary.md`,
+    { signal },
+  );
   if (!response.ok) {
     throw new Error(await readErrorMessage(response, 'No se pudo cargar el resumen Markdown'));
   }
