@@ -33,7 +33,7 @@ Automatizar el versionado semántico, la generación de `CHANGELOG.md` y la publ
 
 - Rama por defecto: `main`, protegida por `main-ruleset` (requiere PR, resolución de hilos, check obligatorio `Test, lint, format y build` y rama al día). `allow_auto_merge` y `allow_squash_merge` están activos.
 - No hay tags git todavía; la versión actual en todos los `package.json` es `0.1.0`.
-- No hay secrets configurados todavía en el repositorio; `RELEASE_PLEASE_TOKEN` debe crearlo el propietario del repo (paso manual fuera de Git).
+- `RELEASE_PLEASE_TOKEN` ya está configurado como organization secret y asignado a `yabbadabbadev/allyme`.
 - `GITHUB_TOKEN` no dispara otros workflows (`pull_request` ni `push: tags`).
 - Convenciones: GitHub Actions fijadas a commit SHA completo de 40 caracteres + comentario de versión, y `node-version-file: .nvmrc`.
 - Repositorio público: sin tokens, credenciales ni datos privados.
@@ -84,7 +84,7 @@ Automatizar el versionado semántico, la generación de `CHANGELOG.md` y la publ
    - Activa `gh pr merge --auto --squash` (o `gh pr merge --squash` directo si `mergeStateStatus == 'CLEAN'`).
    - Falla explícitamente con `::error::` si `RELEASE_PLEASE_TOKEN` no está configurado.
 5. **Documentación / nota operativa**
-   - Incluir en la descripción de la PR la instrucción manual para crear el secret `RELEASE_PLEASE_TOKEN` en GitHub (fine-grained PAT con permisos `contents: write` y `pull-requests: write` sobre `yabbadabbadev/allyme`).
+   - `RELEASE_PLEASE_TOKEN` ya está configurado como organization secret y asignado al repositorio; dejar constancia en la PR de que no requiere pasos manuales adicionales.
 
 ## Decisiones que quedan para la implementación
 
