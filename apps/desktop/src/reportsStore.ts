@@ -10,7 +10,7 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises';
-import { dirname, isAbsolute, join, win32 } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 
 export interface RetentionPolicy {
   maxRuns: number;
@@ -58,8 +58,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isNodeErrorWithCode = (error: unknown, code: string): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === code;
 
-const isValidAbsolutePath = (candidate: string): boolean =>
-  isAbsolute(candidate) || win32.isAbsolute(candidate);
+const isValidAbsolutePath = (candidate: string): boolean => isAbsolute(candidate);
 
 const writeJsonFileAtomic = async (filePath: string, data: unknown): Promise<void> => {
   await mkdir(dirname(filePath), { recursive: true });

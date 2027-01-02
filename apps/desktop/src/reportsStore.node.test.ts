@@ -150,6 +150,14 @@ describe('reportsStore', () => {
       retention: { maxRuns: 20, maxAgeDays: 366 },
     });
     expect(tooManyDays.ok).toBe(false);
+
+    if (process.platform !== 'win32') {
+      const windowsPathOnPosix = validateAppSettings({
+        reportsDir: 'C:\\reports',
+        retention: { maxRuns: 20, maxAgeDays: 14 },
+      });
+      expect(windowsPathOnPosix.ok).toBe(false);
+    }
   });
 
   it('enforces exact run ID format, skips symlinks and ignores foreign directories', async () => {

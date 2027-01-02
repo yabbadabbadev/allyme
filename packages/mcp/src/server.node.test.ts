@@ -760,6 +760,10 @@ describe('startMcpServer', () => {
       if (receivedEvents[0]?.type === 'run:error') {
         expect(receivedEvents[0].message).toContain('fallo de navegador');
       }
+
+      const { readdir } = await import('node:fs/promises');
+      const runDirs = await readdir(workspace.runsDir);
+      expect(runDirs).toEqual([]);
     } finally {
       await client.close();
       await server.close();

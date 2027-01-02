@@ -37,7 +37,9 @@ export interface RunnerActions {
   openLatestReport: () => Promise<void>;
   openReportsFolder: () => Promise<void>;
   cleanupReports: () => Promise<void>;
-  saveSettings: (request: UpdateSettingsRequest) => Promise<boolean>;
+  saveSettings: (
+    request: UpdateSettingsRequest,
+  ) => Promise<{ ok: true } | { ok: false; message: string }>;
 }
 
 export interface RunnerMeta {

@@ -88,16 +88,18 @@ const SettingsModalDialog = ({ onClose }: { onClose: () => void }): ReactElement
       return;
     }
 
-    const ok = await actions.saveSettings({
+    const result = await actions.saveSettings({
       reportsDir: reportsDir.trim(),
       retention: {
         maxRuns: parsedRuns,
         maxAgeDays: parsedDays,
       },
     });
-    if (ok) {
+    if (result.ok) {
       onClose();
+      return;
     }
+    setLocalError(result.message);
   };
 
   return (

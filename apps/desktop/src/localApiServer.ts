@@ -465,6 +465,7 @@ export const startLocalApiServer = async (
   const globalSubscribers = new Set<(event: ServerEvent) => void>();
   const activeSseResponses = new Set<ServerResponse>();
   const sseHeartbeats = new Set<ReturnType<typeof setInterval>>();
+  let isStartingRun = false;
 
   const getCurrentRunsDir = (): string => currentSettings.reportsDir;
 
@@ -487,7 +488,7 @@ export const startLocalApiServer = async (
     return null;
   };
 
-  const hasActiveRun = (): boolean => getActiveRecord() !== null;
+  const hasActiveRun = (): boolean => isStartingRun || getActiveRecord() !== null;
 
   const broadcastServerEvent = (event: ServerEvent): void => {
     for (const subscriber of globalSubscribers) {
@@ -617,6 +618,7 @@ export const startLocalApiServer = async (
             );
           }
           pendingMcpFinished.delete(record.runId);
+          void applyRetentionSafe(record.runsDir);
         }
       },
       runner: {
@@ -626,10 +628,7 @@ export const startLocalApiServer = async (
               'Ya hay una ejecución en curso. Espera a que termine o detenla antes de iniciar otra.',
             );
           }
-          if (runOptions.session.mode === 'persistent') {
-            await closeActiveInteractiveSessionIfOpen();
-          }
-
+          isStartingRun = true;
           const runId = basename(runOptions.outputDir);
           const runDirParent = dirname(runOptions.outputDir);
           const startedAt = new Date().toISOString();
@@ -645,38 +644,45 @@ export const startLocalApiServer = async (
             }
           }
 
-          const selectedTests =
-            runOptions.testIds && runOptions.testIds.length > 0
-              ? plan.tests.filter((testCase) => runOptions.testIds?.includes(testCase.id))
-              : plan.tests;
-
-          const record: RunRecord = {
-            runId,
-            runsDir: runDirParent,
-            outputDir: runOptions.outputDir,
-            abortController,
-            events: [],
-            subscribers: new Set(),
-            finished: false,
-            result: {
-              runId,
-              planId: plan.id,
-              planName: plan.name,
-              startedAt,
-              status: 'running',
-              outputDir: runOptions.outputDir,
-              tests: selectedTests.map((testCase) => ({
-                testId: testCase.id,
-                name: testCase.name,
-                status: 'pending',
-                durationMs: 0,
-                steps: [],
-              })),
-            },
-          };
-          runs.set(runId, record);
-
+          let registered = false;
           try {
+            if (runOptions.session.mode === 'persistent') {
+              await closeActiveInteractiveSessionIfOpen();
+            }
+
+            const selectedTests =
+              runOptions.testIds && runOptions.testIds.length > 0
+                ? plan.tests.filter((testCase) => runOptions.testIds?.includes(testCase.id))
+                : plan.tests;
+
+            const record: RunRecord = {
+              runId,
+              runsDir: runDirParent,
+              outputDir: runOptions.outputDir,
+              abortController,
+              events: [],
+              subscribers: new Set(),
+              finished: false,
+              result: {
+                runId,
+                planId: plan.id,
+                planName: plan.name,
+                startedAt,
+                status: 'running',
+                outputDir: runOptions.outputDir,
+                tests: selectedTests.map((testCase) => ({
+                  testId: testCase.id,
+                  name: testCase.name,
+                  status: 'pending',
+                  durationMs: 0,
+                  steps: [],
+                })),
+              },
+            };
+            runs.set(runId, record);
+            registered = true;
+            isStartingRun = false;
+
             const rawResult = await runner.executePlan({
               plan,
               testIds: runOptions.testIds,
@@ -705,6 +711,9 @@ export const startLocalApiServer = async (
             }
             return normalizedResult;
           } finally {
+            if (!registered) {
+              isStartingRun = false;
+            }
             runOptions.signal?.removeEventListener('abort', forwardAbort);
           }
         },
@@ -720,7 +729,7 @@ export const startLocalApiServer = async (
             };
             pendingMcpFinished.delete(runId);
             publishEvent(record, finishedEvent, true);
-            if (record.runsDir === getCurrentRunsDir()) {
+            if (resolve(record.runsDir) === resolve(getCurrentRunsDir())) {
               latestReportRunId = runId;
             }
             await applyRetentionSafe(record.runsDir);
@@ -771,7 +780,7 @@ export const startLocalApiServer = async (
         if (!record.finished) {
           publishEvent(record, finalEvent, true);
         }
-        if (record.runsDir === getCurrentRunsDir()) {
+        if (resolve(record.runsDir) === resolve(getCurrentRunsDir())) {
           latestReportRunId = record.runId;
         }
         await applyRetentionSafe(record.runsDir);
@@ -884,7 +893,9 @@ export const startLocalApiServer = async (
         return;
       }
 
-      if (validation.settings.reportsDir !== currentSettings.reportsDir && hasActiveRun()) {
+      const changingDir =
+        resolve(validation.settings.reportsDir) !== resolve(currentSettings.reportsDir);
+      if (changingDir && hasActiveRun()) {
         sendJson(res, 409, {
           message:
             'No se puede cambiar la carpeta de informes mientras hay una ejecución en curso.',
@@ -897,6 +908,14 @@ export const startLocalApiServer = async (
       } catch {
         sendJson(res, 400, {
           message: 'No se pudo crear o acceder a la carpeta de informes indicada.',
+        });
+        return;
+      }
+
+      if (changingDir && hasActiveRun()) {
+        sendJson(res, 409, {
+          message:
+            'No se puede cambiar la carpeta de informes mientras hay una ejecución en curso.',
         });
         return;
       }
@@ -1051,6 +1070,14 @@ export const startLocalApiServer = async (
           : currentSessionMode;
       currentSessionMode = effectiveMode;
 
+      if (hasActiveRun()) {
+        sendJson(res, 409, {
+          message:
+            'Ya hay una ejecución en curso. Espera a que termine o detenla antes de iniciar otra.',
+        });
+        return;
+      }
+
       const runId = `run-${Date.now()}-${randomUUID().slice(0, 8)}`;
       const currentRunsDir = getCurrentRunsDir();
       const outputDir = join(currentRunsDir, runId);
@@ -1062,6 +1089,18 @@ export const startLocalApiServer = async (
         testIds && testIds.length > 0
           ? plan.tests.filter((testCase) => testIds.includes(testCase.id))
           : plan.tests;
+
+      isStartingRun = true;
+      try {
+        await mkdir(outputDir, { recursive: true });
+        await writeRunMarker(outputDir, runId);
+      } catch (error) {
+        isStartingRun = false;
+        const message =
+          error instanceof Error ? error.message : 'No se pudo preparar la carpeta del informe.';
+        sendJson(res, 500, { message });
+        return;
+      }
 
       const record: RunRecord = {
         runId,
@@ -1088,9 +1127,8 @@ export const startLocalApiServer = async (
         },
       };
       runs.set(runId, record);
+      isStartingRun = false;
 
-      await mkdir(outputDir, { recursive: true });
-      await writeRunMarker(outputDir, runId);
       launchRun(record, plan, testIds, sessionConfig, outputDir);
       sendJson(res, 201, { runId });
       return;

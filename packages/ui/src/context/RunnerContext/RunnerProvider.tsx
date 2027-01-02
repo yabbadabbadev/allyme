@@ -174,10 +174,16 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
       if (targetPlan) {
         if (runStatusRef.current === 'running') {
           setTestResults((previous) => mergeResultsWithPlan(previous, targetPlan));
-        } else if (planChanged || preferredPlanId) {
-          setTestResults(createInitialResults(targetPlan));
-          setSelectedTestId(targetPlan.tests[0]?.id ?? null);
-          setSelectedStepIndex(0);
+        } else if (planChanged) {
+          setTestResults((previous) =>
+            previous.length === 0
+              ? createInitialResults(targetPlan)
+              : mergeResultsWithPlan(previous, targetPlan),
+          );
+          if (!activeRunIdRef.current) {
+            setSelectedTestId(targetPlan.tests[0]?.id ?? null);
+            setSelectedStepIndex(0);
+          }
         } else {
           setTestResults((previous) =>
             previous.length === 0
@@ -340,16 +346,20 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
         setMcpUrl(plansPayload.mcpUrl);
         setSessionModeState(plansPayload.sessionMode);
 
-        const initialPlan = plansPayload.plans[0] ?? null;
-        selectedPlanIdRef.current = initialPlan?.id ?? null;
-        setSelectedPlanId(initialPlan?.id ?? null);
-        setTestResults(createInitialResults(initialPlan));
-        setSelectedTestId(initialPlan?.tests[0]?.id ?? null);
-        setSelectedStepIndex(0);
+        if (activeRunIdRef.current === null && runStatusRef.current !== 'running') {
+          const initialPlan = plansPayload.plans[0] ?? null;
+          selectedPlanIdRef.current = initialPlan?.id ?? null;
+          setSelectedPlanId(initialPlan?.id ?? null);
+          setTestResults(createInitialResults(initialPlan));
+          setSelectedTestId(initialPlan?.tests[0]?.id ?? null);
+          setSelectedStepIndex(0);
+        }
 
         if (settingsPayload) {
           setSettings(settingsPayload);
-          setLatestReportRunId(settingsPayload.latestReportRunId);
+          if (activeRunIdRef.current === null) {
+            setLatestReportRunId(settingsPayload.latestReportRunId);
+          }
         }
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -500,16 +510,9 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
 
     try {
       await requestStopRun(activeRunId);
-      finishedRunIdsRef.current.add(activeRunId);
-      runStatusRef.current = 'stopped';
-      setRunStatus('stopped');
-      setTestResults((previous) =>
-        previous.map((item) => (item.status === 'running' ? { ...item, status: 'stopped' } : item)),
-      );
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'No se pudo detener la ejecución.');
-    } finally {
       setIsStopping(false);
+      setErrorMessage(error instanceof Error ? error.message : 'No se pudo detener la ejecución.');
     }
   }, [activeRunId, runStatus]);
 
@@ -605,26 +608,30 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
     }
   }, []);
 
-  const saveSettings = useCallback(async (request: UpdateSettingsRequest): Promise<boolean> => {
-    setIsSavingSettings(true);
-    setErrorMessage(null);
-    setReportsMessage(null);
+  const saveSettings = useCallback(
+    async (
+      request: UpdateSettingsRequest,
+    ): Promise<{ ok: true } | { ok: false; message: string }> => {
+      setIsSavingSettings(true);
+      setErrorMessage(null);
+      setReportsMessage(null);
 
-    try {
-      const updated = await requestUpdateSettings(request);
-      setSettings(updated);
-      setLatestReportRunId(updated.latestReportRunId);
-      setReportsMessage('Ajustes guardados.');
-      return true;
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : 'No se pudo guardar la configuración.',
-      );
-      return false;
-    } finally {
-      setIsSavingSettings(false);
-    }
-  }, []);
+      try {
+        const updated = await requestUpdateSettings(request);
+        setSettings(updated);
+        setLatestReportRunId(updated.latestReportRunId);
+        setReportsMessage('Ajustes guardados.');
+        return { ok: true };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'No se pudo guardar la configuración.';
+        return { ok: false, message };
+      } finally {
+        setIsSavingSettings(false);
+      }
+    },
+    [],
+  );
 
   const durationMs = useMemo(() => calculateTotalDuration(testResults), [testResults]);
   const totalSteps = selectedTestResult?.steps.length ?? 0;

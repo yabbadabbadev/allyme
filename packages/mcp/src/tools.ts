@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
   A11yViolation,
@@ -341,6 +341,14 @@ export const registerMcpTools = (server: McpServer, options: RegisterToolsOption
         });
       } catch (error) {
         const message = getErrorMessage(error);
+        try {
+          const entries = await readdir(outputDir);
+          if (entries.every((entry) => entry === RUN_MARKER_FILENAME)) {
+            await rm(outputDir, { recursive: true, force: true });
+          }
+        } catch {
+          // Ignorar errores de limpieza si el directorio no existe o no es accesible.
+        }
         onRunnerEvent?.({
           type: 'run:error',
           runId,

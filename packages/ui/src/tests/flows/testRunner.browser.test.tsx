@@ -207,8 +207,62 @@ describe('Flujo principal del runner de accesibilidad', () => {
     await expect.element(slider).toHaveAttribute('aria-valuenow', '0');
     await expect.element(slider).toHaveAttribute('aria-valuetext', '0% antes');
 
+    await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '10');
+
+    await userEvent.keyboard('{Home}');
     await userEvent.keyboard('{ArrowLeft}');
     await expect.element(slider).toHaveAttribute('aria-valuenow', '0');
+
+    // Drag outside left and right bounds of viewport clamps strictly to [0, 100]
+    const viewport = slider.element().parentElement;
+    expect(viewport).not.toBeNull();
+    if (viewport) {
+      const rect = viewport.getBoundingClientRect();
+      viewport.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          button: 0,
+          clientX: rect.right + 200,
+          bubbles: true,
+        }),
+      );
+      await expect.element(slider).toHaveAttribute('aria-valuenow', '100');
+
+      viewport.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          button: 0,
+          clientX: rect.left - 200,
+          bubbles: true,
+        }),
+      );
+      await expect.element(slider).toHaveAttribute('aria-valuenow', '0');
+
+      viewport.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          button: 0,
+          clientX: rect.left - 200,
+          bubbles: true,
+        }),
+      );
+
+      // Right-click must not move divider
+      viewport.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 2,
+          pointerType: 'mouse',
+          button: 2,
+          clientX: rect.right - 10,
+          bubbles: true,
+        }),
+      );
+      await expect.element(slider).toHaveAttribute('aria-valuenow', '0');
+    }
 
     await expect.network().toHaveNoUnhandledRequests();
   });
@@ -286,6 +340,9 @@ describe('Flujo principal del runner de accesibilidad', () => {
 
     const planSelect = screen.getByLabelText(/^plan$/i);
     await expect.element(planSelect).toBeVisible();
+    await expect
+      .element(screen.getByRole('option', { name: /plan creado por mcp/i }))
+      .toBeInTheDocument();
 
     for (const event of buildRunEvents(mcpResult)) {
       globalEvents.emit(event);
@@ -297,6 +354,40 @@ describe('Flujo principal del runner de accesibilidad', () => {
     await expect.element(screen.getByText('Pasado').first()).toBeVisible();
 
     globalEvents.close();
+  });
+
+  it('muestra errores del servidor inline dentro del modal de Ajustes sin quedar ocultos tras el fondo', async () => {
+    const screen = await mountRunnerApp({
+      network: [
+        http.put('/api/settings', () =>
+          HttpResponse.json(
+            {
+              message:
+                'No se puede cambiar la carpeta de informes mientras hay una ejecución en curso.',
+            },
+            { status: 409 },
+          ),
+        ),
+      ],
+    });
+
+    await expectPlansLoaded();
+
+    await screen.getByRole('button', { name: /ajustes/i }).click();
+    const dialog = screen.getByRole('dialog');
+    await expect.element(dialog).toBeVisible();
+
+    await screen.getByLabelText(/carpeta de informes/i).fill('/tmp/blocked-dir');
+    await screen.getByRole('button', { name: /guardar/i }).click();
+
+    await expect
+      .element(dialog.getByRole('alert'))
+      .toHaveTextContent(
+        'No se puede cambiar la carpeta de informes mientras hay una ejecución en curso.',
+      );
+    await expect.element(dialog).toBeVisible();
+
+    await expect.network().toHaveNoUnhandledRequests();
   });
 
   it('permite abrir informe, abrir carpeta y limpiar historial con confirmación inline', async () => {

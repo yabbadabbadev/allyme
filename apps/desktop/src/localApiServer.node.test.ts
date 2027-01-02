@@ -1081,4 +1081,128 @@ describe('localApiServer', () => {
     expect(cleanupBody.keptActiveCount).toBe(0);
     expect(cleanupBody.latestReportRunId).toBeNull();
   });
+
+  it('does not deadlock hasActiveRun when mkdir fails, serializes simultaneous POST /api/runs, and handles trailing slash for MCP runs', async () => {
+    const ws = await createWorkspace();
+    const badRunsDir = join(ws.rootDir, 'will-become-file');
+
+    const badServer = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: badRunsDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+      runner: {
+        executePlan: async (options) => ({
+          runId: 'ignored',
+          planId: options.plan.id,
+          planName: options.plan.name,
+          startedAt: '2027-01-02T10:00:00.000Z',
+          finishedAt: '2027-01-02T10:00:01.000Z',
+          status: 'passed',
+          outputDir: options.outputDir,
+          tests: [],
+        }),
+        generateReport: async (options) => createStubReport(options.outputDir),
+        openInteractiveSession: vi.fn(async () => ({ close: async () => undefined })),
+      },
+    });
+    activeServers.push(badServer);
+
+    // Replace runsDir with a regular file after boot so mkdir/writeRunMarker fails in POST /api/runs
+    await writeFile(badRunsDir, 'file', 'utf8');
+
+    const failedStart = await fetch(`${badServer.url}/api/runs`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ planId: samplePlan.id }),
+    });
+    expect(failedStart.status).toBe(500);
+
+    // Must not deadlock future calls into 409
+    const secondAttempt = await fetch(`${badServer.url}/api/runs`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ planId: samplePlan.id }),
+    });
+    expect(secondAttempt.status).toBe(500);
+
+    // Trailing slash on reportsDir + simultaneous POST /api/runs serialization + orphan MCP dir check
+    const trailingSlashDir = `${ws.runsDir}/`;
+    let releaseRun: (() => void) | null = null;
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: trailingSlashDir,
+      defaultReportsDir: trailingSlashDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+      mcp: { discoveryFilePath: ws.discoveryFilePath, preferredPort: 0 },
+      runner: {
+        executePlan: async (options) => {
+          await new Promise<void>((resolvePromise) => {
+            releaseRun = resolvePromise;
+          });
+          return {
+            runId: 'ignored',
+            planId: options.plan.id,
+            planName: options.plan.name,
+            startedAt: '2027-01-02T10:00:00.000Z',
+            finishedAt: '2027-01-02T10:00:01.000Z',
+            status: 'passed',
+            outputDir: options.outputDir,
+            tests: [],
+          };
+        },
+        generateReport: async (options) => {
+          await writeFile(join(options.outputDir, 'artifact.html'), '<html>ok</html>', 'utf8');
+          return createStubReport(options.outputDir);
+        },
+        openInteractiveSession: vi.fn(async () => ({ close: async () => undefined })),
+      },
+    });
+    activeServers.push(server);
+
+    const [resA, resB] = await Promise.all([
+      fetch(`${server.url}/api/runs`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ planId: samplePlan.id }),
+      }),
+      fetch(`${server.url}/api/runs`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ planId: samplePlan.id }),
+      }),
+    ]);
+    const statuses = [resA.status, resB.status].toSorted();
+    expect(statuses).toEqual([201, 409]);
+
+    const acceptedRes = resA.status === 201 ? resA : resB;
+    const { runId: activeId } = (await acceptedRes.json()) as { runId: string };
+
+    // Concurrent MCP run must be rejected and leave NO orphan run dir
+    const rejectedMcp = await callMcpTool(server.mcpUrl, 'run_plan', { planId: samplePlan.id }, 1);
+    expect(rejectedMcp.isError).toBe(true);
+
+    const { readdir } = await import('node:fs/promises');
+    const dirsWhileActive = (await readdir(ws.runsDir)).filter((name) => name.startsWith('run-'));
+    expect(dirsWhileActive).toEqual([activeId]);
+
+    releaseRun?.();
+    const waitRes = await fetch(`${server.url}/api/runs/${activeId}/events`);
+    await waitRes.text();
+
+    // Now run via MCP and verify latestReportRunId is updated despite trailing slash
+    const mcpPromise = callMcpTool(server.mcpUrl, 'run_plan', { planId: samplePlan.id }, 2);
+    await new Promise((r) => setTimeout(r, 30));
+    releaseRun?.();
+    const mcpDone = await mcpPromise;
+    expect(mcpDone.isError).toBe(false);
+    const mcpRunId = (JSON.parse(mcpDone.text) as { runId: string }).runId;
+
+    const settingsRes = await fetch(`${server.url}/api/settings`);
+    const settingsBody = (await settingsRes.json()) as { latestReportRunId: string | null };
+    expect(settingsBody.latestReportRunId).toBe(mcpRunId);
+  });
 });

@@ -33,6 +33,9 @@ export const BeforeAfterCompare = ({
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>): void => {
+    if (event.pointerType === 'mouse' && event.button !== 0) {
+      return;
+    }
     isDraggingRef.current = true;
     updateFromClientX(event.clientX);
     if (typeof event.currentTarget.setPointerCapture === 'function') {
@@ -104,6 +107,9 @@ export const BeforeAfterCompare = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUpOrCancel}
         onPointerCancel={handlePointerUpOrCancel}
+        onLostPointerCapture={() => {
+          isDraggingRef.current = false;
+        }}
       >
         <img
           src={afterSrc}

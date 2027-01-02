@@ -764,6 +764,9 @@ const REPORT_SCRIPT = `
         setSplit(50);
 
         stage.addEventListener('pointerdown', function (event) {
+          if (event.pointerType === 'mouse' && event.button !== 0) {
+            return;
+          }
           dragging = true;
           updateFromClientX(event.clientX);
           if (stage.setPointerCapture && typeof event.pointerId === 'number') {
@@ -800,6 +803,9 @@ const REPORT_SCRIPT = `
 
         stage.addEventListener('pointerup', stopDragging);
         stage.addEventListener('pointercancel', stopDragging);
+        stage.addEventListener('lostpointercapture', function () {
+          dragging = false;
+        });
       }
 
       if (divider) {
