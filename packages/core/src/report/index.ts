@@ -1,5 +1,8 @@
-export { renderAgentMarkdownSummary } from './agentMarkdownTemplate.ts';
-export type { AgentMarkdownInput } from './agentMarkdownTemplate.ts';
+export {
+  renderAgentMarkdownSummary,
+  renderTestAgentMarkdownSummary,
+} from './agentMarkdownTemplate.ts';
+export type { AgentMarkdownInput, TestAgentMarkdownInput } from './agentMarkdownTemplate.ts';
 export {
   DEFAULT_IMAGE_QUALITY,
   DEFAULT_MAX_HTML_BYTES,

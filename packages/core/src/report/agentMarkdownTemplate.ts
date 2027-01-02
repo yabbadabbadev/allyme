@@ -1,5 +1,12 @@
-import type { A11yImpact, A11yViolation } from '@allyme/contracts';
-import type { ReportViewModel } from './htmlTemplate.ts';
+import type {
+  A11yImpact,
+  A11yViolation,
+  TestCaseResult,
+  TestCaseStatus,
+  TestRunResult,
+  TestRunStatus,
+} from '@allyme/contracts';
+import type { ReportSummary, ReportTestView, ReportViewModel } from './htmlTemplate.ts';
 import {
   formatDurationMs,
   formatImpactEs,
@@ -15,6 +22,14 @@ export interface AgentMarkdownInput {
   model: ReportViewModel;
   attachedVideoNames: string[];
   oversizedVideos: Array<{ fileName: string; sizeBytes: number }>;
+}
+
+export interface TestAgentMarkdownInput {
+  run: Pick<TestRunResult, 'runId' | 'planId' | 'planName' | 'startedAt' | 'finishedAt'>;
+  test: TestCaseResult;
+  baseUrl?: string;
+  attachedVideoNames?: string[];
+  oversizedVideos?: Array<{ fileName: string; sizeBytes: number }>;
 }
 
 interface ViolationOccurrence {
@@ -303,4 +318,114 @@ export function renderAgentMarkdownSummary(input: AgentMarkdownInput): string {
   lines.push('');
 
   return lines.join('\n');
+}
+
+function toRunStatus(status: TestCaseStatus): TestRunStatus {
+  return status === 'pending' ? 'stopped' : status;
+}
+
+function buildSingleTestSummary(test: TestCaseResult): ReportSummary {
+  let totalViolations = 0;
+  for (const step of test.steps) {
+    totalViolations += step.violations.length;
+  }
+
+  return {
+    totalTests: 1,
+    passedTests: test.status === 'passed' ? 1 : 0,
+    failedTests: test.status === 'failed' ? 1 : 0,
+    stoppedTests: test.status === 'stopped' ? 1 : 0,
+    pendingTests: test.status === 'pending' ? 1 : 0,
+    runningTests: test.status === 'running' ? 1 : 0,
+    totalViolations,
+    totalDurationMs: test.durationMs,
+  };
+}
+
+function toReportTestView(test: TestCaseResult): ReportTestView {
+  return {
+    testId: test.testId,
+    name: test.name,
+    status: test.status,
+    durationMs: test.durationMs,
+    steps: test.steps.map((step) => ({
+      stepId: step.stepId,
+      label: step.label,
+      status: step.status,
+      durationMs: step.durationMs,
+      errorMessage: step.errorMessage,
+      violations: step.violations,
+    })),
+  };
+}
+
+export function renderTestAgentMarkdownSummary(input: TestAgentMarkdownInput): string {
+  const { run, test, baseUrl } = input;
+  const model: ReportViewModel = {
+    runId: run.runId,
+    planId: run.planId,
+    planName: run.planName,
+    baseUrl,
+    startedAt: run.startedAt,
+    finishedAt: run.finishedAt,
+    status: toRunStatus(test.status),
+    imageFormatLabel: '',
+    summary: buildSingleTestSummary(test),
+    warnings: [],
+    assets: {},
+    tests: [toReportTestView(test)],
+  };
+
+  const full = renderAgentMarkdownSummary({
+    model,
+    attachedVideoNames: input.attachedVideoNames ?? [],
+    oversizedVideos: input.oversizedVideos ?? [],
+  });
+
+  const cleanPlanName = sanitizeSingleLine(run.planName);
+  const cleanTestName = sanitizeSingleLine(test.name);
+  const headerMarker = '\n\n## Hallazgos por prioridad\n';
+  const headerEnd = full.indexOf(headerMarker);
+  if (headerEnd === -1) {
+    return full;
+  }
+
+  const rawHeaderLines = full.slice(0, headerEnd).split('\n');
+  const nextHeaderLines: string[] = [];
+  for (let index = 0; index < rawHeaderLines.length; index += 1) {
+    const line = rawHeaderLines[index];
+    if (line === undefined) {
+      continue;
+    }
+    if (index === 0) {
+      nextHeaderLines.push(`# Resumen para agente: ${cleanPlanName} — ${cleanTestName}`);
+      continue;
+    }
+    if (line.startsWith('- **Estado:** ')) {
+      nextHeaderLines.push(`- **Estado:** ${formatTestStatusEs(test.status)}`);
+      continue;
+    }
+    nextHeaderLines.push(line);
+    if (line.startsWith('- **Plan:** ')) {
+      nextHeaderLines.push(`- **Test:** ${cleanTestName} (${formatInlineCode(test.testId)})`);
+    } else if (line.startsWith('- **Fecha:** ')) {
+      nextHeaderLines.push(`- **Duración:** ${formatDurationMs(test.durationMs)}`);
+    }
+  }
+
+  const body = full.slice(headerEnd);
+  const evidenceMarker = '\n## Evidencia disponible\n';
+  const evidenceIndex = body.indexOf(evidenceMarker);
+  if (evidenceIndex !== -1) {
+    const beforeEvidence = body.slice(0, evidenceIndex);
+    const evidenceSection = body
+      .slice(evidenceIndex)
+      .replace(
+        '- `agent-summary.md` — este resumen compacto orientado a agentes.',
+        '- `agent-summary.md` — resumen compacto orientado a agentes de la ejecución completa.',
+      );
+    return `${nextHeaderLines.join('\n')}${beforeEvidence}${evidenceSection}`;
+  }
+
+  return `${nextHeaderLines.join('\n')}${body}`;
 }
