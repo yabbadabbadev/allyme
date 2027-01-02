@@ -1,6 +1,6 @@
 {
   "name": "@allyme/desktop",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Aplicación de escritorio Electron para allyme.",
   "type": "module",
@@ -17,7 +17,7 @@
     "@allyme/mcp": "0.1.0"
   },
   "devDependencies": {
-    "electron": "^45.8.3",
+    "electron": "45.8.3",
     "electron-builder": "^26.18.0"
   }
 }

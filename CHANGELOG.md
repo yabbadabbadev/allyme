@@ -1,0 +1,35 @@
+# Changelog
+
+## [0.2.1](https://github.com/yabbadabbadev/allyme/compare/v0.2.0...v0.2.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **desktop:** fijar versión exacta de electron para electron-builder ([9333169](https://github.com/yabbadabbadev/allyme/commit/9333169fdc5c263c971b000bb20c74ce63c05063))
+* **desktop:** pin electron version for electron-builder ([178ba58](https://github.com/yabbadabbadev/allyme/commit/178ba58ff270aab546dd5376e7f0b374c599ab4e))
+
+## [0.2.0](https://github.com/yabbadabbadev/allyme/compare/v0.1.0...v0.2.0) (2027-01-02)
+
+
+### Features
+
+* **core:** add deterministic HTML WebP and Markdown report generator ([0064a4c](https://github.com/yabbadabbadev/allyme/commit/0064a4cb3d945b34604118cd444405066afd2f43))
+* **core:** implementar motor headless Playwright + axe-core (slice 2) ([ec92935](https://github.com/yabbadabbadev/allyme/commit/ec929357cf28723b4ae15278ca52cb99587179a9))
+* **core:** motor headless Playwright + axe-core (slice 2) ([b29f6e4](https://github.com/yabbadabbadev/allyme/commit/b29f6e4ab1352b8426bc25fc5591753ed7e32587))
+* **core:** Slice 3 — Generador de informes visuales deterministas (HTML WebP + Markdown) ([f2fc518](https://github.com/yabbadabbadev/allyme/commit/f2fc5182ad0629750df90a5849c92f9d99d20d85))
+* **desktop:** shell Electron, provisión de Chromium, release CI y docs MCP ([b74c366](https://github.com/yabbadabbadev/allyme/commit/b74c366030762083295ef120dc474d1ef44805e5))
+* **desktop:** shell Electron, provisión de Chromium, release CI y docs MCP ([#7](https://github.com/yabbadabbadev/allyme/issues/7)) ([6848175](https://github.com/yabbadabbadev/allyme/commit/684817521e58d7c1d196844c80e102bb889dbe16))
+* **mcp:** implement local Streamable HTTP MCP server and plan store ([954bfa2](https://github.com/yabbadabbadev/allyme/commit/954bfa2c6b8aac44d5c952253bf05aa6318c0255))
+* **mcp:** servidor MCP local Streamable HTTP y gestión de planes ([eb0580b](https://github.com/yabbadabbadev/allyme/commit/eb0580bfb2d34f1010e3da7afe90f1670880ba77))
+* scaffold monorepo, @allyme/contracts, tooling and PR CI ([f3f34e7](https://github.com/yabbadabbadev/allyme/commit/f3f34e74a008722ee111fb421afd41977b89b2ff))
+* Slice 1 — monorepo TypeScript, @allyme/contracts, tooling y CI base ([129bf39](https://github.com/yabbadabbadev/allyme/commit/129bf39c769822e20aaacd2d2826ae04027ff099))
+* **ui:** implement React 19 Vitest-style runner interface ([#5](https://github.com/yabbadabbadev/allyme/issues/5)) ([f4da64d](https://github.com/yabbadabbadev/allyme/commit/f4da64dd815813066c98464ee1352b5733122f8d))
+* **ui:** interfaz React 19 estilo Vitest UI (Slice 4) ([bf97ec2](https://github.com/yabbadabbadev/allyme/commit/bf97ec2ddfc863ada48ee2efea7e3e25bdeeb72f))
+
+
+### Bug Fixes
+
+* **desktop:** resolver 10 hallazgos de CodeRabbit en PR [#13](https://github.com/yabbadabbadev/allyme/issues/13) ([18775fc](https://github.com/yabbadabbadev/allyme/commit/18775fc77b340a72f0688d4815a9ad49cdc38e9f))
+* harden ban-ts-comment, relative URL and sparse array validation ([fb7abce](https://github.com/yabbadabbadev/allyme/commit/fb7abce282769a6d52bcd9a82b0589879777f166))
+* **release:** ignore CHANGELOG.md in oxfmt and update BEHIND release PRs ([4922778](https://github.com/yabbadabbadev/allyme/commit/4922778a78d25fe5c67a8874e60472c7241a0002))
+* **ui:** use background tint and primary title for selected test row ([0d29c84](https://github.com/yabbadabbadev/allyme/commit/0d29c8404a3c93b173a18bf05775034a314edeab))
