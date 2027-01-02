@@ -46,5 +46,8 @@ jobs:
       - name: Comprobar ADRs
         run: npm run adr:check
 
+      - name: Comprobar SHA de Actions
+        run: npm run actions:check
+
       - name: Compilar workspaces
         run: npm run build
