@@ -18,6 +18,9 @@
     "adr:sync": "node scripts/adr.mjs sync",
     "adr:check": "node scripts/adr.mjs check",
     "actions:check": "node scripts/check-actions-sha.mjs",
+    "app:dev": "node scripts/dev-app.mjs dev",
+    "app:stop": "node scripts/dev-app.mjs stop",
+    "app:status": "node scripts/dev-app.mjs status",
     "verify": "npm test -- --run && npm run lint && npm run format:check && npm run adr:check && npm run actions:check && npm run build"
   },
   "devDependencies": {
