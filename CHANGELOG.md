@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/yabbadabbadev/allyme/compare/v0.2.0...v0.2.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **desktop:** fijar versión exacta de electron para electron-builder ([9333169](https://github.com/yabbadabbadev/allyme/commit/9333169fdc5c263c971b000bb20c74ce63c05063))
+* **desktop:** pin electron version for electron-builder ([178ba58](https://github.com/yabbadabbadev/allyme/commit/178ba58ff270aab546dd5376e7f0b374c599ab4e))
+
 ## [0.2.0](https://github.com/yabbadabbadev/allyme/compare/v0.1.0...v0.2.0) (2027-01-02)
 
 
