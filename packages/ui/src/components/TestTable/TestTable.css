@@ -168,10 +168,6 @@
   background-color: var(--color-primary-soft);
 }
 
-.test-table__row--selected td:first-child {
-  box-shadow: inset 2px 0 0 var(--color-primary);
-}
-
 .test-table__row--selected .test-table__name {
   color: var(--color-primary);
 }
