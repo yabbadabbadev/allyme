@@ -53,7 +53,7 @@ export const SessionMenu = (): ReactElement => {
       >
         <span className="toolbar-chip__icon" aria-hidden="true">
           {isPersistent ? (
-            <svg viewBox="0 0 16 16" width="13" height="13" fill="none">
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none">
               <rect
                 x="3.25"
                 y="7"
@@ -61,22 +61,22 @@ export const SessionMenu = (): ReactElement => {
                 height="6.25"
                 rx="1.5"
                 stroke="currentColor"
-                strokeWidth="1.4"
+                strokeWidth="1.5"
               />
               <path
                 d="M5.5 7V5.25a2.5 2.5 0 0 1 5 0V7"
                 stroke="currentColor"
-                strokeWidth="1.4"
+                strokeWidth="1.5"
                 strokeLinecap="round"
               />
             </svg>
           ) : (
-            <svg viewBox="0 0 16 16" width="13" height="13" fill="none">
-              <circle cx="8" cy="8" r="5.75" stroke="currentColor" strokeWidth="1.4" />
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none">
+              <circle cx="8" cy="8" r="5.75" stroke="currentColor" strokeWidth="1.5" />
               <path
                 d="M2.5 8h11M8 2.25c1.6 1.55 2.4 3.55 2.4 5.75S9.6 12.2 8 13.75M8 2.25C6.4 3.8 5.6 5.8 5.6 8s.8 4.2 2.4 5.75"
                 stroke="currentColor"
-                strokeWidth="1.2"
+                strokeWidth="1.5"
               />
             </svg>
           )}
@@ -85,15 +85,15 @@ export const SessionMenu = (): ReactElement => {
         <svg
           className="toolbar-chip__chevron"
           viewBox="0 0 16 16"
-          width="12"
-          height="12"
+          width="16"
+          height="16"
           fill="none"
           aria-hidden="true"
         >
           <path
             d="M4.25 6.25 8 10l3.75-3.75"
             stroke="currentColor"
-            strokeWidth="1.6"
+            strokeWidth="1.5"
             strokeLinecap="round"
             strokeLinejoin="round"
           />

@@ -79,6 +79,7 @@ function renderViolationCard(violation: A11yViolation, index: number): ReactElem
 export const FailureInspector = (): ReactElement => {
   const { state, actions, meta } = useRunner();
   const [compareMode, setCompareMode] = useState<CompareMode>('slider');
+  const [splitPercent, setSplitPercent] = useState<number>(50);
 
   const selectedTest =
     state.testResults.find((item) => item.testId === state.selectedTestId) ?? state.testResults[0];
@@ -144,14 +145,14 @@ export const FailureInspector = (): ReactElement => {
                   aria-label="Rebobinar al primer paso"
                   title="Rebobinar al primer paso"
                 >
-                  <svg
-                    viewBox="0 0 16 16"
-                    width="13"
-                    height="13"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M3 2.5a.75.75 0 0 1 .75.75v9.5a.75.75 0 0 1-1.5 0v-9.5A.75.75 0 0 1 3 2.5Zm9.86.24a.75.75 0 0 1 .39.66v9.2a.75.75 0 0 1-1.16.63L5.2 8.63a.75.75 0 0 1 0-1.26l6.89-4.6a.75.75 0 0 1 .77-.03Z" />
+                  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+                    <path
+                      d="M4 3.25v9.5M12 3.25 6.5 8l5.5 4.75"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
                   </svg>
                 </button>
                 <button
@@ -162,14 +163,14 @@ export const FailureInspector = (): ReactElement => {
                   aria-label="Paso anterior"
                   title="Paso anterior"
                 >
-                  <svg
-                    viewBox="0 0 16 16"
-                    width="13"
-                    height="13"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M9.78 3.22a.75.75 0 0 1 0 1.06L6.06 8l3.72 3.72a.75.75 0 1 1-1.06 1.06L4.47 8.53a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0Z" />
+                  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+                    <path
+                      d="M10 3.5 5.5 8 10 12.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
                   </svg>
                 </button>
                 <button
@@ -180,14 +181,14 @@ export const FailureInspector = (): ReactElement => {
                   aria-label="Paso siguiente"
                   title="Paso siguiente"
                 >
-                  <svg
-                    viewBox="0 0 16 16"
-                    width="13"
-                    height="13"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z" />
+                  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+                    <path
+                      d="M6 3.5 10.5 8 6 12.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
                   </svg>
                 </button>
               </div>
@@ -221,31 +222,41 @@ export const FailureInspector = (): ReactElement => {
             <div className="inspector-section">
               <div className="inspector-section__header">
                 <h3 className="inspector-section__title">Comparativa antes y después</h3>
-                <div className="compare-toggle" role="group" aria-label="Modo de comparativa">
-                  <button
-                    type="button"
-                    className={
-                      compareMode === 'slider'
-                        ? 'compare-toggle__btn compare-toggle__btn--active'
-                        : 'compare-toggle__btn'
-                    }
-                    onClick={() => setCompareMode('slider')}
-                    aria-pressed={compareMode === 'slider'}
-                  >
-                    Deslizador
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      compareMode === 'side-by-side'
-                        ? 'compare-toggle__btn compare-toggle__btn--active'
-                        : 'compare-toggle__btn'
-                    }
-                    onClick={() => setCompareMode('side-by-side')}
-                    aria-pressed={compareMode === 'side-by-side'}
-                  >
-                    Lado a lado
-                  </button>
+                <div className="inspector-section__controls">
+                  {hasBothScreenshots && compareMode === 'slider' && (
+                    <span className="compare-readout" aria-hidden="true">
+                      {splitPercent}%
+                    </span>
+                  )}
+                  <div className="compare-toggle" role="group" aria-label="Modo de comparativa">
+                    <button
+                      type="button"
+                      className={
+                        compareMode === 'slider'
+                          ? 'compare-toggle__btn compare-toggle__btn--active'
+                          : 'compare-toggle__btn'
+                      }
+                      onClick={() => {
+                        setCompareMode('slider');
+                        setSplitPercent(50);
+                      }}
+                      aria-pressed={compareMode === 'slider'}
+                    >
+                      Deslizador
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        compareMode === 'side-by-side'
+                          ? 'compare-toggle__btn compare-toggle__btn--active'
+                          : 'compare-toggle__btn'
+                      }
+                      onClick={() => setCompareMode('side-by-side')}
+                      aria-pressed={compareMode === 'side-by-side'}
+                    >
+                      Lado a lado
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -255,6 +266,7 @@ export const FailureInspector = (): ReactElement => {
                     beforeSrc={beforeSrc}
                     afterSrc={afterSrc}
                     label={activeStep.label}
+                    onPositionChange={setSplitPercent}
                   />
                 ) : (
                   <div className="side-compare">

@@ -104,7 +104,9 @@ export const TestTable = (): ReactElement => {
               <th scope="col" className="test-table__col-status">
                 Estado
               </th>
-              <th scope="col">Test</th>
+              <th scope="col" className="test-table__col-test">
+                Test
+              </th>
               <th scope="col" className="test-table__col-issues">
                 Incidencias
               </th>
@@ -173,12 +175,17 @@ export const TestTable = (): ReactElement => {
                     >
                       <svg
                         viewBox="0 0 16 16"
-                        width="12"
-                        height="12"
-                        fill="currentColor"
+                        width="16"
+                        height="16"
+                        fill="none"
                         aria-hidden="true"
                       >
-                        <path d="M4 2.75a.75.75 0 0 1 1.14-.64l8 5.25a.75.75 0 0 1 0 1.28l-8 5.25A.75.75 0 0 1 4 13.25V2.75Z" />
+                        <path
+                          d="M4.5 3.25 12.25 8 4.5 12.75V3.25Z"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinejoin="round"
+                        />
                       </svg>
                     </button>
                   </td>
