@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.8.0](https://github.com/yabbadabbadev/allyme/compare/v0.7.0...v0.8.0) (2027-01-02)
+
+
+### Features
+
+* **core:** add per-test agent markdown summary renderer ([fd55fe8](https://github.com/yabbadabbadev/allyme/commit/fd55fe862ac01ae151faeb4ad866ecb1f2ece112))
+* **core:** añadir resumen Markdown unitario por test ([bc467bb](https://github.com/yabbadabbadev/allyme/commit/bc467bb0669bd13241a4a9ac01ed19919a2c0e4b))
+* **desktop:** add per-test agent markdown endpoint and persist UI run-report.json ([68a3315](https://github.com/yabbadabbadev/allyme/commit/68a3315d72d12120f8af4c13f6ce80fa18a87091))
+* **desktop:** endpoint Markdown unitario y persistencia run-report.json ([fd423a6](https://github.com/yabbadabbadev/allyme/commit/fd423a6173a451fc6e3e5954d95d11463f1f9da9))
+* **ui:** move agent markdown export into per-test inspector header ([5b8abb4](https://github.com/yabbadabbadev/allyme/commit/5b8abb46f2a8338d05ac1ec5556a77b989e41fea))
+* **ui:** mover exportación Markdown a la cabecera de cada test ([b1a5c8c](https://github.com/yabbadabbadev/allyme/commit/b1a5c8cb9361b53a5a650e898bac30d292bf4dad))
+
+
+### Bug Fixes
+
+* **core:** include pending and running counts in single-test summary header ([2098e07](https://github.com/yabbadabbadev/allyme/commit/2098e07af45d1788c87f4602bf74ea972b06d9ce))
+
 ## [0.7.0](https://github.com/yabbadabbadev/allyme/compare/v0.6.0...v0.7.0) (2027-01-02)
 
 
