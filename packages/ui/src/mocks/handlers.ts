@@ -299,6 +299,15 @@ export function buildRunEvents(result: TestRunResult): RunnerEvent[] {
   return events;
 }
 
+export const defaultAgentSummaryMarkdown = `# Resumen para agente: Auditoría de portada y contacto
+
+- **Plan:** Auditoría de portada y contacto (\`plan-portada\`)
+- **URL base:** \`https://example.com/\`
+- **Ejecución:** \`run-1\`
+- **Estado:** Fallido
+- **Violaciones WCAG:** 2 (1 crítico, 1 grave, 0 moderado, 0 menor)
+`;
+
 export const handlers: HttpHandler[] = [
   http.get('/api/plans', () => {
     const response: PlansResponse = {
@@ -384,6 +393,13 @@ export const handlers: HttpHandler[] = [
 
   http.post('/api/session/open', () => {
     return HttpResponse.json({ ok: true });
+  }),
+
+  http.get('/api/artifacts/:runId/agent-summary.md', () => {
+    return new HttpResponse(defaultAgentSummaryMarkdown, {
+      status: 200,
+      headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+    });
   }),
 
   http.get('/api/artifacts/:filename', ({ params }) => {

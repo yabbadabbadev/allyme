@@ -193,6 +193,19 @@ export async function openPersistentSession(): Promise<OpenSessionResponse> {
   return { ok: true };
 }
 
+export async function fetchAgentSummaryMarkdown(
+  runId: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const response = await fetch(`/api/artifacts/${encodeURIComponent(runId)}/agent-summary.md`, {
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'No se pudo cargar el resumen Markdown'));
+  }
+  return response.text();
+}
+
 export async function fetchSettings(signal?: AbortSignal): Promise<AppSettingsPayload> {
   const response = await fetch('/api/settings', { signal });
   if (!response.ok) {

@@ -102,12 +102,15 @@ const createStubRunner = (
   generateReport: async (_run, outputDir) => {
     const htmlPath = join(outputDir, 'artifact.html');
     const markdownPath = join(outputDir, 'artifact.md');
+    const agentMarkdownPath = join(outputDir, 'agent-summary.md');
     const videoAttachments = [join(outputDir, 'smoke-home.webm')];
     await writeFile(htmlPath, '<html><body>Informe</body></html>', 'utf8');
     await writeFile(markdownPath, '# Informe\n', 'utf8');
+    await writeFile(agentMarkdownPath, '# Resumen para agente\n', 'utf8');
     return {
       htmlPath,
       markdownPath,
+      agentMarkdownPath,
       videoAttachments,
       warnings: ['Aviso de prueba'],
     };
@@ -287,6 +290,7 @@ describe('startMcpServer', () => {
         violations: Array<{ id: string; selector: string }>;
         htmlPath: string;
         markdownPath: string;
+        agentMarkdownPath?: string;
         videoAttachments: string[];
         warnings: string[];
       };
@@ -305,6 +309,9 @@ describe('startMcpServer', () => {
       expect(runPayload.markdownPath).toBe(
         join(workspace.runsDir, runPayload.runId, 'artifact.md'),
       );
+      expect(runPayload.agentMarkdownPath).toBe(
+        join(workspace.runsDir, runPayload.runId, 'agent-summary.md'),
+      );
       expect(runPayload.videoAttachments).toEqual([
         join(workspace.runsDir, runPayload.runId, 'smoke-home.webm'),
       ]);
@@ -320,12 +327,16 @@ describe('startMcpServer', () => {
         run: TestRunResult;
         htmlPath: string;
         markdownPath: string;
+        agentMarkdownPath?: string;
+        agentSummary?: string;
         videoAttachments: string[];
       };
       expect(reportPayload.run.runId).toBe(runPayload.runId);
       expect(reportPayload.run.planId).toBe('home-a11y');
       expect(reportPayload.htmlPath).toBe(runPayload.htmlPath);
       expect(reportPayload.markdownPath).toBe(runPayload.markdownPath);
+      expect(reportPayload.agentMarkdownPath).toBe(runPayload.agentMarkdownPath);
+      expect(reportPayload.agentSummary).toBe('# Resumen para agente\n');
       expect(reportPayload.videoAttachments).toEqual(runPayload.videoAttachments);
     } finally {
       await client.close();
