@@ -43,5 +43,8 @@ jobs:
       - name: Comprobar formato
         run: npm run format:check
 
+      - name: Comprobar ADRs
+        run: npm run adr:check
+
       - name: Compilar workspaces
         run: npm run build
