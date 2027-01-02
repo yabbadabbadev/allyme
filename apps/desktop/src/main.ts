@@ -1,8 +1,10 @@
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { ensureChromiumInstalled } from './chromiumProvisioner.ts';
 import type { RunningLocalApiServer } from './localApiServer.ts';
+
+app.setName('allyme');
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 
@@ -14,7 +16,8 @@ let isBootstrapping = false;
 interface AppDirectories {
   browsersDir: string;
   plansDir: string;
-  runsDir: string;
+  defaultReportsDir: string;
+  settingsFilePath: string;
   profileDir: string;
   discoveryFilePath: string;
   uiDistDir: string;
@@ -22,6 +25,7 @@ interface AppDirectories {
 
 const getAppDirectories = (): AppDirectories => {
   const userDataDir = app.getPath('userData');
+  const defaultReportsDir = join(app.getPath('documents'), 'allyme');
   const uiDistDir = app.isPackaged
     ? join(process.resourcesPath, 'ui-dist')
     : resolve(currentDir, '../../../packages/ui/dist');
@@ -29,7 +33,8 @@ const getAppDirectories = (): AppDirectories => {
   return {
     browsersDir: join(userDataDir, 'browsers'),
     plansDir: join(userDataDir, 'plans'),
-    runsDir: join(userDataDir, 'runs'),
+    defaultReportsDir,
+    settingsFilePath: join(userDataDir, 'settings.json'),
     profileDir: join(userDataDir, 'profile'),
     discoveryFilePath: join(userDataDir, 'mcp.json'),
     uiDistDir,
@@ -208,7 +213,10 @@ const bootstrapApp = async (): Promise<{ ok: boolean; userMessage?: string }> =>
       const { startLocalApiServer } = await import('./localApiServer.ts');
       apiServer = await startLocalApiServer({
         plansDir: dirs.plansDir,
-        runsDir: dirs.runsDir,
+        runsDir: dirs.defaultReportsDir,
+        defaultReportsDir: dirs.defaultReportsDir,
+        settingsFilePath: dirs.settingsFilePath,
+        openPath: (targetPath) => shell.openPath(targetPath),
         profileDir: dirs.profileDir,
         uiDistDir: dirs.uiDistDir,
         mcp: {
@@ -275,6 +283,19 @@ const registerIpcHandlers = (): void => {
   }));
 
   ipcMain.handle('allyme:retry-chromium', async () => bootstrapApp());
+
+  ipcMain.handle('allyme:pick-reports-folder', async () => {
+    const dialogOptions = {
+      properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'>,
+    };
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, dialogOptions)
+      : await dialog.showOpenDialog(dialogOptions);
+    if (result.canceled || result.filePaths.length === 0) {
+      return null;
+    }
+    return result.filePaths[0] ?? null;
+  });
 };
 
 const shutdownServer = async (): Promise<void> => {
