@@ -11,10 +11,17 @@
 .test-table-panel__header {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  padding: 0.875rem 1rem;
+  gap: 0.25rem;
+  padding: 0.8rem 1rem;
   background-color: var(--color-surface-subtle);
   border-bottom: 1px solid var(--color-border);
+}
+
+.test-table-panel__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
 }
 
 .test-table-panel__title {
@@ -26,8 +33,50 @@
 
 .test-table-panel__url {
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   color: var(--color-text-muted);
+}
+
+.test-table-panel__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+  margin: 0;
+  padding: 0.45rem 0.875rem;
+  background-color: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.test-table-panel__stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.test-table-panel__stat dt {
+  color: var(--color-text-muted);
+}
+
+.test-table-panel__stat dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.test-table-panel__stat--passed dd {
+  color: var(--color-passed);
+}
+
+.test-table-panel__stat--failed dd {
+  color: var(--color-failed);
+}
+
+.test-table-panel__stat--duration {
+  margin-left: auto;
 }
 
 .test-table-panel__scroll {
@@ -49,31 +98,32 @@
 }
 
 .test-table thead th {
-  padding: 0.6rem 0.6rem;
+  padding: 0.55rem 0.5rem;
   text-align: left;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--color-text-muted);
   background-color: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
 }
 
 .test-table__col-status {
-  width: 5.5rem;
+  width: 1%;
 }
 
 .test-table__col-issues {
-  width: 5.5rem;
+  width: 1%;
 }
 
 .test-table__col-duration {
-  width: 4.5rem;
+  width: 1%;
 }
 
 .test-table__col-action {
-  width: 2.5rem;
+  width: 1%;
 }
 
 .test-table__row {
@@ -102,7 +152,7 @@
 }
 
 .test-table tbody td {
-  padding: 0.65rem 0.6rem;
+  padding: 0.6rem 0.5rem;
   vertical-align: top;
 }
 

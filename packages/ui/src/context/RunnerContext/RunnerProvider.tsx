@@ -16,7 +16,11 @@ import {
 } from '@/api/runnerClient.ts';
 import type { AppSettingsPayload, SessionMode, UpdateSettingsRequest } from '@/api/runnerClient.ts';
 import { RunnerContext } from '@/context/RunnerContext/context.ts';
-import type { RunnerContextValue, UiRunStatus } from '@/context/RunnerContext/context.ts';
+import type {
+  NoticeTone,
+  RunnerContextValue,
+  UiRunStatus,
+} from '@/context/RunnerContext/context.ts';
 
 interface RunnerProviderProps {
   children: ReactNode;
@@ -100,6 +104,7 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
   const [settings, setSettings] = useState<AppSettingsPayload | null>(null);
   const [latestReportRunId, setLatestReportRunId] = useState<string | null>(null);
   const [reportsMessage, setReportsMessage] = useState<string | null>(null);
+  const [noticeTone, setNoticeTone] = useState<NoticeTone>('success');
   const [runStatus, setRunStatus] = useState<UiRunStatus>('idle');
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<TestCaseResult[]>([]);
@@ -540,6 +545,7 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
   const openSession = useCallback(async (): Promise<void> => {
     setIsOpeningSession(true);
     setSessionMessage(null);
+    setReportsMessage(null);
     setErrorMessage(null);
 
     try {
@@ -548,6 +554,7 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
       setSessionMessage(
         'Sesión persistente lista para iniciar sesión en páginas privadas o en borrador.',
       );
+      setNoticeTone('success');
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'No se pudo abrir la sesión persistente.',
@@ -560,11 +567,13 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
   const openLatestReport = useCallback(async (): Promise<void> => {
     setIsOpeningReport(true);
     setErrorMessage(null);
+    setSessionMessage(null);
     setReportsMessage(null);
 
     try {
       await requestOpenReport(latestReportRunId ?? undefined);
       setReportsMessage('Informe abierto en el navegador predeterminado.');
+      setNoticeTone('success');
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'No se pudo abrir el informe.');
     } finally {
@@ -574,11 +583,13 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
 
   const openReportsFolder = useCallback(async (): Promise<void> => {
     setErrorMessage(null);
+    setSessionMessage(null);
     setReportsMessage(null);
 
     try {
       await requestOpenReportsFolder();
       setReportsMessage('Carpeta de informes abierta.');
+      setNoticeTone('success');
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'No se pudo abrir la carpeta de informes.',
@@ -589,6 +600,7 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
   const cleanupReports = useCallback(async (): Promise<void> => {
     setIsCleaningReports(true);
     setErrorMessage(null);
+    setSessionMessage(null);
     setReportsMessage(null);
 
     try {
@@ -601,11 +613,24 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
             ? 'Se eliminó 1 informe antiguo.'
             : `Se eliminaron ${result.deletedCount} informes antiguos.`,
       );
+      setNoticeTone('success');
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'No se pudo limpiar el historial.');
     } finally {
       setIsCleaningReports(false);
     }
+  }, []);
+
+  const showNotice = useCallback((message: string, tone: NoticeTone = 'success'): void => {
+    setSessionMessage(null);
+    setNoticeTone(tone);
+    setReportsMessage(message);
+  }, []);
+
+  const dismissNotices = useCallback((): void => {
+    setSessionMessage(null);
+    setReportsMessage(null);
+    setNoticeTone('success');
   }, []);
 
   const saveSettings = useCallback(
@@ -614,6 +639,7 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
     ): Promise<{ ok: true } | { ok: false; message: string }> => {
       setIsSavingSettings(true);
       setErrorMessage(null);
+      setSessionMessage(null);
       setReportsMessage(null);
 
       try {
@@ -621,6 +647,7 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
         setSettings(updated);
         setLatestReportRunId(updated.latestReportRunId);
         setReportsMessage('Ajustes guardados.');
+        setNoticeTone('success');
         return { ok: true };
       } catch (error) {
         const message =
@@ -648,6 +675,7 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
         settings,
         latestReportRunId,
         reportsMessage,
+        noticeTone,
         runStatus,
         activeRunId,
         testResults,
@@ -670,6 +698,8 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
         openLatestReport,
         openReportsFolder,
         cleanupReports,
+        showNotice,
+        dismissNotices,
         saveSettings,
       },
       meta: {
@@ -694,6 +724,7 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
       settings,
       latestReportRunId,
       reportsMessage,
+      noticeTone,
       runStatus,
       activeRunId,
       testResults,
@@ -714,6 +745,8 @@ export const RunnerProvider = ({ children }: RunnerProviderProps): ReactElement 
       openLatestReport,
       openReportsFolder,
       cleanupReports,
+      showNotice,
+      dismissNotices,
       saveSettings,
       isLoading,
       isStopping,

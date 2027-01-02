@@ -15,7 +15,10 @@ import {
   expectPlansLoaded,
   expectRunStopped,
   mountRunnerApp,
+  openMcpPopover,
   openPersistentSession,
+  openReportMenu,
+  openSessionMenu,
   selectSessionMode,
   selectTestRow,
   switchCompareMode,
@@ -106,14 +109,16 @@ describe('Flujo principal del runner de accesibilidad', () => {
     await expect(post('/api/runs')).toHaveBeenRequested();
     await expect.element(screen.getByText('Ejecutando').first()).toBeVisible();
     await expect.element(screen.getByRole('button', { name: /detener/i })).toBeEnabled();
-    await expect.element(screen.getByRole('button', { name: /reproducir/i })).toBeDisabled();
+    await expect
+      .element(screen.getByRole('button', { name: /reproducir/i }))
+      .not.toBeInTheDocument();
 
     await clickStop(screen);
 
     await expectRunStopped(runId);
 
     await expect.element(screen.getByRole('button', { name: /reproducir/i })).toBeEnabled();
-    await expect.element(screen.getByRole('button', { name: /detener/i })).toBeDisabled();
+    await expect.element(screen.getByRole('button', { name: /detener/i })).not.toBeInTheDocument();
     await expect.element(screen.getByText('Detenido').first()).toBeVisible();
 
     await expect.network().toHaveNoUnhandledRequests();
@@ -126,8 +131,15 @@ describe('Flujo principal del runner de accesibilidad', () => {
 
     await clickPlay(screen);
 
-    // Tras finalizar selecciona el paso fallido (paso 2 de 2 en el test de portada)
-    await expect.element(screen.getByText('Paso 2 de 2')).toBeVisible();
+    // Los controles de pasos viven dentro del inspector del test seleccionado
+    const inspector = screen.getByRole('region', { name: /inspector de fallos y evidencias/i });
+    await expect.element(inspector.getByText('Paso 2 de 2')).toBeVisible();
+    await expect
+      .element(inspector.getByRole('button', { name: /rebobinar al primer paso/i }))
+      .toBeVisible();
+    await expect.element(inspector.getByRole('button', { name: /paso anterior/i })).toBeVisible();
+    await expect.element(inspector.getByRole('button', { name: /paso siguiente/i })).toBeVisible();
+
     await switchCompareMode(screen, 'lado a lado');
     await expect
       .element(
@@ -137,14 +149,14 @@ describe('Flujo principal del runner de accesibilidad', () => {
 
     // Rebobinar vuelve al paso 1 de 2
     await clickRewind(screen);
-    await expect.element(screen.getByText('Paso 1 de 2')).toBeVisible();
+    await expect.element(inspector.getByText('Paso 1 de 2')).toBeVisible();
     await expect
       .element(screen.getByRole('img', { name: /captura después: abrir portada principal/i }))
       .toHaveAttribute('src', '/api/artifacts/step-nav-home-after.svg');
 
     // Paso siguiente avanza al paso 2 de 2
     await clickNextStep(screen);
-    await expect.element(screen.getByText('Paso 2 de 2')).toBeVisible();
+    await expect.element(inspector.getByText('Paso 2 de 2')).toBeVisible();
     await expect
       .element(
         screen.getByRole('img', { name: /captura después: auditar accesibilidad de la portada/i }),
@@ -153,7 +165,7 @@ describe('Flujo principal del runner de accesibilidad', () => {
 
     // Paso anterior vuelve al paso 1 de 2
     await clickPreviousStep(screen);
-    await expect.element(screen.getByText('Paso 1 de 2')).toBeVisible();
+    await expect.element(inspector.getByText('Paso 1 de 2')).toBeVisible();
     await expect
       .element(screen.getByRole('img', { name: /captura después: abrir portada principal/i }))
       .toHaveAttribute('src', '/api/artifacts/step-nav-home-after.svg');
@@ -161,19 +173,73 @@ describe('Flujo principal del runner de accesibilidad', () => {
     await expect.network().toHaveNoUnhandledRequests();
   });
 
-  it('muestra la URL MCP local y permite abrir la sesión de navegador persistente', async () => {
+  it('muestra la URL MCP local en un popover y permite abrir la sesión de navegador persistente desde el menú de sesión', async () => {
     const screen = await mountRunnerApp();
 
     await expectPlansLoaded();
-    await expect.element(screen.getByText(defaultMcpUrl)).toBeVisible();
 
+    // La URL MCP no recarga la cabecera hasta abrir el popover
+    await expect.element(screen.getByText(defaultMcpUrl)).not.toBeInTheDocument();
+
+    const mcpTrigger = screen.getByRole('button', { name: /conexión mcp local/i });
+    await openMcpPopover(screen);
+    await expect.element(mcpTrigger).toHaveAttribute('aria-expanded', 'true');
+    await expect.element(screen.getByText(defaultMcpUrl)).toBeVisible();
+    await expect
+      .element(screen.getByRole('button', { name: /copiar url del servidor mcp/i }))
+      .toBeVisible();
+
+    // Escape cierra el popover y devuelve el foco al botón
+    await userEvent.keyboard('{Escape}');
+    await expect.element(mcpTrigger).toHaveAttribute('aria-expanded', 'false');
+    await expect.element(screen.getByText(defaultMcpUrl)).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(mcpTrigger.element());
+
+    // Cambia de modo de sesión y abre la sesión persistente desde el menú de sesión
     await selectSessionMode(screen, 'persistent');
+    await expect.element(screen.getByRole('button', { name: /sesión: borrador/i })).toBeVisible();
+
     await openPersistentSession(screen);
 
     await expect(post('/api/session/open')).toHaveBeenRequested();
+    const toast = screen.getByRole('status');
+    await expect.element(toast).toBeVisible();
     await expect
-      .element(screen.getByText(/sesión persistente lista para iniciar sesión/i))
-      .toBeVisible();
+      .element(toast)
+      .toHaveTextContent(
+        'Sesión persistente lista para iniciar sesión en páginas privadas o en borrador.',
+      );
+    expect(getComputedStyle(toast.element()).position).toBe('fixed');
+
+    await screen.getByRole('button', { name: /cerrar aviso/i }).click();
+    await expect.element(toast).not.toBeInTheDocument();
+
+    // Escape también cierra el menú de sesión
+    const sessionTrigger = screen.getByRole('button', { name: /sesión: borrador/i });
+    await openSessionMenu(screen);
+    await expect.element(sessionTrigger).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.keyboard('{Escape}');
+    await expect.element(sessionTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(document.activeElement).toBe(sessionTrigger.element());
+
+    await expect.network().toHaveNoUnhandledRequests();
+  });
+
+  it('integra el resumen de ejecución dentro del panel de la tabla de tests', async () => {
+    const screen = await mountRunnerApp({
+      network: createCompletedRunHandlers(),
+    });
+
+    const tablePanel = screen.getByRole('region', { name: /tests del plan/i });
+    await expect.element(tablePanel.getByText('En espera')).toBeVisible();
+
+    await clickPlay(screen);
+
+    await expect.element(tablePanel.getByText('Total')).toBeVisible();
+    await expect.element(tablePanel.getByText('Pasados')).toBeVisible();
+    await expect.element(tablePanel.getByText('Fallidos')).toBeVisible();
+    await expect.element(tablePanel.getByText('Pendientes')).toBeVisible();
+    await expect.element(tablePanel.getByText('Duración').first()).toBeVisible();
 
     await expect.network().toHaveNoUnhandledRequests();
   });
@@ -396,17 +462,16 @@ describe('Flujo principal del runner de accesibilidad', () => {
     await expect.network().toHaveNoUnhandledRequests();
   });
 
-  it('permite abrir informe, abrir carpeta y limpiar historial con confirmación inline', async () => {
+  it('permite abrir informe, abrir carpeta y limpiar historial desde el menú Informe con confirmación inline', async () => {
     const screen = await mountRunnerApp({
       network: createCompletedRunHandlers(),
     });
 
     const openReportBtn = screen.getByRole('button', { name: /abrir informe/i });
-    const openFolderBtn = screen.getByRole('button', { name: /abrir carpeta/i });
-    const cleanupBtn = screen.getByRole('button', { name: /limpiar historial/i });
+    const moreReportBtn = screen.getByRole('button', { name: /más opciones de informe/i });
 
     await expect.element(openReportBtn).toBeDisabled();
-    await expect.element(openFolderBtn).toBeEnabled();
+    await expect.element(moreReportBtn).toBeEnabled();
 
     await clickPlay(screen);
     await expect.element(openReportBtn).toBeEnabled();
@@ -414,23 +479,43 @@ describe('Flujo principal del runner de accesibilidad', () => {
     await openReportBtn.click();
     await expect(post('/api/reports/open')).toHaveBeenRequested();
 
-    await openFolderBtn.click();
+    await openReportMenu(screen);
+    const openFolderItem = screen.getByRole('menuitem', { name: /abrir carpeta/i });
+    await expect.element(openFolderItem).toBeVisible();
+    await openFolderItem.click();
     await expect(post('/api/reports/open-folder')).toHaveBeenRequested();
 
-    // Cancelar no borra
-    await cleanupBtn.click();
+    // Abrir el toast no desplaza el layout
+    const folderToast = screen.getByRole('status');
+    await expect.element(folderToast).toHaveTextContent('Carpeta de informes abierta.');
+    expect(getComputedStyle(folderToast.element()).position).toBe('fixed');
+
+    // Cancelar limpieza no borra
+    await openReportMenu(screen);
+    await screen.getByRole('menuitem', { name: /limpiar historial/i }).click();
     const cancelBtn = screen.getByRole('button', { name: /cancelar/i });
     await expect.element(cancelBtn).toBeVisible();
     await cancelBtn.click();
-    await expect.element(screen.getByRole('button', { name: /limpiar historial/i })).toBeVisible();
+    await expect
+      .element(screen.getByRole('menuitem', { name: /limpiar historial/i }))
+      .toBeVisible();
 
-    // Confirmar sí llama a POST /api/reports/cleanup
-    await screen.getByRole('button', { name: /limpiar historial/i }).click();
+    // Confirmar limpieza llama a POST /api/reports/cleanup
+    await screen.getByRole('menuitem', { name: /limpiar historial/i }).click();
     const confirmBtn = screen.getByRole('button', { name: /confirmar limpieza/i });
     await confirmBtn.click();
     await expect(post('/api/reports/cleanup')).toHaveBeenRequested();
-    await expect.element(screen.getByText(/se eliminaron 2 informes antiguos/i)).toBeVisible();
+    await expect
+      .element(screen.getByRole('status'))
+      .toHaveTextContent('Se eliminaron 2 informes antiguos.');
     await expect.element(screen.getByRole('button', { name: /abrir informe/i })).toBeDisabled();
+
+    // Escape cierra el menú Informe y restaura el foco
+    await openReportMenu(screen);
+    await expect.element(moreReportBtn).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.keyboard('{Escape}');
+    await expect.element(moreReportBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(document.activeElement).toBe(moreReportBtn.element());
 
     await expect.network().toHaveNoUnhandledRequests();
   });
@@ -513,26 +598,28 @@ describe('Flujo principal del runner de accesibilidad', () => {
 
     await expectPlansLoaded();
 
-    const copyBtn = screen.getByRole('button', { name: /copiar resumen md/i });
-    const downloadBtn = screen.getByRole('button', { name: /descargar \.md/i });
-    await expect.element(copyBtn).toBeDisabled();
-    await expect.element(downloadBtn).toBeDisabled();
+    await openReportMenu(screen);
+    await expect
+      .element(screen.getByRole('menuitem', { name: /copiar resumen md/i }))
+      .toBeDisabled();
+    await expect.element(screen.getByRole('menuitem', { name: /descargar \.md/i })).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
 
     await clickPlay(screen);
     await expect.element(screen.getByText('Fallido').first()).toBeVisible();
-    await expect.element(copyBtn).toBeEnabled();
-    await expect.element(downloadBtn).toBeEnabled();
 
-    await copyBtn.click();
+    await openReportMenu(screen);
+    const copyItem = screen.getByRole('menuitem', { name: /copiar resumen md/i });
+    await expect.element(copyItem).toBeEnabled();
+    await copyItem.click();
     await expect(get('/api/artifacts/run-1/agent-summary.md')).toHaveBeenRequested();
-    await expect
-      .element(screen.getByRole('status').filter({ hasText: /copiado al portapapeles/i }))
-      .toBeVisible();
+    await expect.element(screen.getByRole('status')).toHaveTextContent('Copiado al portapapeles');
 
-    await downloadBtn.click();
-    await expect
-      .element(screen.getByRole('status').filter({ hasText: /resumen descargado/i }))
-      .toBeVisible();
+    await openReportMenu(screen);
+    const downloadItem = screen.getByRole('menuitem', { name: /descargar \.md/i });
+    await expect.element(downloadItem).toBeEnabled();
+    await downloadItem.click();
+    await expect.element(screen.getByRole('status')).toHaveTextContent('Resumen descargado');
 
     await expect.network().toHaveNoUnhandledRequests();
   });
@@ -550,15 +637,14 @@ describe('Flujo principal del runner de accesibilidad', () => {
     await clickPlay(screen);
     await expect.element(screen.getByText('Fallido').first()).toBeVisible();
 
-    const copyBtn = screen.getByRole('button', { name: /copiar resumen md/i });
-    await expect.element(copyBtn).toBeEnabled();
-    await copyBtn.click();
+    await openReportMenu(screen);
+    const copyItem = screen.getByRole('menuitem', { name: /copiar resumen md/i });
+    await expect.element(copyItem).toBeEnabled();
+    await copyItem.click();
 
     await expect
-      .element(
-        screen.getByRole('status').filter({ hasText: /no se pudo cargar el resumen markdown/i }),
-      )
-      .toBeVisible();
+      .element(screen.getByRole('status'))
+      .toHaveTextContent('No se pudo cargar el resumen Markdown.');
 
     await expect.network().toHaveNoUnhandledRequests();
   });

@@ -44,6 +44,11 @@ body {
   outline-offset: 2px;
 }
 
+::selection {
+  color: var(--color-text);
+  background-color: #dbeafe;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -122,7 +127,7 @@ body {
   border-color: #fca5a5;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 900px) {
   .app-workspace {
     grid-template-columns: 1fr;
   }

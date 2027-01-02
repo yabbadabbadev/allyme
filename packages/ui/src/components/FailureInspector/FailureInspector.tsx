@@ -77,7 +77,7 @@ function renderViolationCard(violation: A11yViolation, index: number): ReactElem
 }
 
 export const FailureInspector = (): ReactElement => {
-  const { state, actions } = useRunner();
+  const { state, actions, meta } = useRunner();
   const [compareMode, setCompareMode] = useState<CompareMode>('slider');
 
   const selectedTest =
@@ -126,28 +126,96 @@ export const FailureInspector = (): ReactElement => {
         </div>
       ) : (
         <div className="failure-inspector__content">
-          <nav className="step-timeline" aria-label="Pasos ejecutados">
-            {selectedTest.steps.map((step, index) => {
-              const isCurrent = index === state.selectedStepIndex;
-              return (
+          <div className="step-timeline-block">
+            <div className="step-timeline-bar">
+              <div className="step-timeline-bar__meta">
+                <span className="step-timeline-bar__label">Pasos</span>
+                <span className="step-timeline-bar__counter" aria-live="polite">
+                  Paso {Math.min(state.selectedStepIndex + 1, selectedTest.steps.length)} de{' '}
+                  {selectedTest.steps.length}
+                </span>
+              </div>
+              <div className="step-stepper" role="group" aria-label="Navegación de pasos">
                 <button
-                  key={step.stepId}
                   type="button"
-                  className={
-                    isCurrent
-                      ? `step-pill step-pill--${step.status} step-pill--active`
-                      : `step-pill step-pill--${step.status}`
-                  }
-                  onClick={() => actions.selectStep(index)}
-                  aria-current={isCurrent ? 'step' : undefined}
+                  className="step-stepper__btn"
+                  onClick={actions.rewindStep}
+                  disabled={!meta.canRewind}
+                  aria-label="Rebobinar al primer paso"
+                  title="Rebobinar al primer paso"
                 >
-                  <span className="step-pill__index">{index + 1}</span>
-                  <span className="step-pill__label">{step.label}</span>
-                  <span className="sr-only"> ({STEP_STATUS_LABELS[step.status]})</span>
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="13"
+                    height="13"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 2.5a.75.75 0 0 1 .75.75v9.5a.75.75 0 0 1-1.5 0v-9.5A.75.75 0 0 1 3 2.5Zm9.86.24a.75.75 0 0 1 .39.66v9.2a.75.75 0 0 1-1.16.63L5.2 8.63a.75.75 0 0 1 0-1.26l6.89-4.6a.75.75 0 0 1 .77-.03Z" />
+                  </svg>
                 </button>
-              );
-            })}
-          </nav>
+                <button
+                  type="button"
+                  className="step-stepper__btn"
+                  onClick={actions.previousStep}
+                  disabled={!meta.canPreviousStep}
+                  aria-label="Paso anterior"
+                  title="Paso anterior"
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="13"
+                    height="13"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M9.78 3.22a.75.75 0 0 1 0 1.06L6.06 8l3.72 3.72a.75.75 0 1 1-1.06 1.06L4.47 8.53a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0Z" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="step-stepper__btn"
+                  onClick={actions.nextStep}
+                  disabled={!meta.canNextStep}
+                  aria-label="Paso siguiente"
+                  title="Paso siguiente"
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="13"
+                    height="13"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <nav className="step-timeline" aria-label="Pasos ejecutados">
+              {selectedTest.steps.map((step, index) => {
+                const isCurrent = index === state.selectedStepIndex;
+                return (
+                  <button
+                    key={step.stepId}
+                    type="button"
+                    className={
+                      isCurrent
+                        ? `step-pill step-pill--${step.status} step-pill--active`
+                        : `step-pill step-pill--${step.status}`
+                    }
+                    onClick={() => actions.selectStep(index)}
+                    aria-current={isCurrent ? 'step' : undefined}
+                  >
+                    <span className="step-pill__index">{index + 1}</span>
+                    <span className="step-pill__label">{step.label}</span>
+                    <span className="sr-only"> ({STEP_STATUS_LABELS[step.status]})</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
 
           {activeStep && (
             <div className="inspector-section">

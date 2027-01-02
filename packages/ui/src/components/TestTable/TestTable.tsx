@@ -1,7 +1,16 @@
 import type { ReactElement } from 'react';
 import type { TestCaseStatus } from '@allyme/contracts';
 import { useRunner } from '@/context/RunnerContext/index.ts';
+import type { UiRunStatus } from '@/context/RunnerContext/index.ts';
 import './TestTable.css';
+
+const RUN_STATUS_LABELS: Record<UiRunStatus, string> = {
+  idle: 'En espera',
+  running: 'Ejecutando',
+  passed: 'Pasado',
+  failed: 'Fallido',
+  stopped: 'Detenido',
+};
 
 const CASE_STATUS_LABELS: Record<TestCaseStatus, string> = {
   pending: 'Pendiente',
@@ -15,6 +24,13 @@ function formatDuration(ms: number): string {
   if (ms === 0) {
     return '—';
   }
+  if (ms < 1000) {
+    return `${ms} ms`;
+  }
+  return `${(ms / 1000).toFixed(2)} s`;
+}
+
+function formatSummaryDuration(ms: number): string {
   if (ms < 1000) {
     return `${ms} ms`;
   }
@@ -40,12 +56,45 @@ export const TestTable = (): ReactElement => {
     );
   }
 
+  const passedCount = state.testResults.filter((item) => item.status === 'passed').length;
+  const failedCount = state.testResults.filter((item) => item.status === 'failed').length;
+  const pendingCount = state.testResults.filter((item) => item.status === 'pending').length;
+  const totalCount = state.testResults.length;
+
   return (
     <section className="test-table-panel" aria-label="Tests del plan">
       <div className="test-table-panel__header">
-        <h2 className="test-table-panel__title">{state.selectedPlan.name}</h2>
+        <div className="test-table-panel__title-row">
+          <h2 className="test-table-panel__title">{state.selectedPlan.name}</h2>
+          <span className={`status-badge status-badge--${state.runStatus}`}>
+            {RUN_STATUS_LABELS[state.runStatus]}
+          </span>
+        </div>
         <span className="test-table-panel__url">{state.selectedPlan.baseUrl}</span>
       </div>
+
+      <dl className="test-table-panel__summary" aria-label="Resumen de ejecución">
+        <div className="test-table-panel__stat">
+          <dt>Total</dt>
+          <dd>{totalCount}</dd>
+        </div>
+        <div className="test-table-panel__stat test-table-panel__stat--passed">
+          <dt>Pasados</dt>
+          <dd>{passedCount}</dd>
+        </div>
+        <div className="test-table-panel__stat test-table-panel__stat--failed">
+          <dt>Fallidos</dt>
+          <dd>{failedCount}</dd>
+        </div>
+        <div className="test-table-panel__stat">
+          <dt>Pendientes</dt>
+          <dd>{pendingCount}</dd>
+        </div>
+        <div className="test-table-panel__stat test-table-panel__stat--duration">
+          <dt>Duración</dt>
+          <dd>{formatSummaryDuration(state.durationMs)}</dd>
+        </div>
+      </dl>
 
       <div className="test-table-panel__scroll">
         <table className="test-table" aria-label="Lista de tests">

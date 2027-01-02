@@ -152,7 +152,16 @@ export async function switchCompareMode(
   await tab.click();
 }
 
+export async function openSessionMenu(screen: RenderResult): Promise<void> {
+  const trigger = screen.getByRole('button', { name: /sesión:/i });
+  await expect.element(trigger).toBeVisible();
+  if (trigger.element().getAttribute('aria-expanded') !== 'true') {
+    await trigger.click();
+  }
+}
+
 export async function openPersistentSession(screen: RenderResult): Promise<void> {
+  await openSessionMenu(screen);
   const button = screen.getByRole('button', { name: /abrir sesión persistente/i });
   await expect.element(button).toBeEnabled();
   await button.click();
@@ -162,9 +171,27 @@ export async function selectSessionMode(
   screen: RenderResult,
   label: 'ephemeral' | 'persistent',
 ): Promise<void> {
-  const select = screen.getByLabelText(/modo de sesión/i);
-  await expect.element(select).toBeVisible();
-  await select.selectOptions(label);
+  await openSessionMenu(screen);
+  const optionName = label === 'ephemeral' ? /efímera \(pública\)/i : /persistente \(borrador\)/i;
+  const radio = screen.getByRole('radio', { name: optionName });
+  await expect.element(radio).toBeVisible();
+  await radio.click();
+}
+
+export async function openMcpPopover(screen: RenderResult): Promise<void> {
+  const trigger = screen.getByRole('button', { name: /conexión mcp local/i });
+  await expect.element(trigger).toBeVisible();
+  if (trigger.element().getAttribute('aria-expanded') !== 'true') {
+    await trigger.click();
+  }
+}
+
+export async function openReportMenu(screen: RenderResult): Promise<void> {
+  const trigger = screen.getByRole('button', { name: /más opciones de informe/i });
+  await expect.element(trigger).toBeVisible();
+  if (trigger.element().getAttribute('aria-expanded') !== 'true') {
+    await trigger.click();
+  }
 }
 
 export function createCompletedRunHandlers(
