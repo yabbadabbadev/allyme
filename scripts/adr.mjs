@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,7 +10,7 @@ export const INDEX_END_MARKER = '<!-- adr-index:end -->';
 
 const VALID_SIMPLE_STATUSES = new Set(['Propuesta', 'Aceptada', 'Rechazada', 'Obsoleta']);
 const SUPERSEDED_STATUS_RE = /^Superada por ADR-(\d{4})$/;
-const ADR_FILE_CANDIDATE_RE = /^\d{4}-.*\.md$/;
+const ADR_FILE_CANDIDATE_RE = /^\d+-.*\.md$/;
 const ADR_FILE_RE = /^(\d{4})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/;
 const TITLE_RE = /^#\s+ADR-(\d{4}):\s+(.+?)\s*$/;
 const META_RE = /^-\s+\*\*([^*]+):\*\*\s*(.+?)\s*$/;
@@ -104,11 +104,19 @@ export const listAdrFiles = (adrDir) => {
     .toSorted();
 };
 
+const escapeTableCell = (value) => value.replaceAll(/(?<!\\)\|/g, '\\|');
+
 export const renderIndexTable = (records) => {
   const headers = ['ID', 'Decisión', 'Estado', 'Fecha', 'Alcance'];
   const dataRows = records.map((record) => {
     const id = `ADR-${record.fileNumber}`;
-    return [`[${id}](${record.filename})`, record.title, record.status, record.date, record.scope];
+    return [
+      `[${id}](${record.filename})`,
+      escapeTableCell(record.title),
+      escapeTableCell(record.status),
+      record.date,
+      escapeTableCell(record.scope),
+    ];
   });
 
   const widths = headers.map((header, colIndex) =>
@@ -249,20 +257,27 @@ export const validateAdrRepository = (adrDir = DEFAULT_ADR_DIR) => {
   return { valid: errors.length === 0, errors, records };
 };
 
+const assertIndexReadmeValid = (adrDir) => {
+  const readmePath = join(adrDir, INDEX_FILENAME);
+  if (!existsSync(readmePath)) {
+    throw new Error(`No existe ${readmePath}.`);
+  }
+  const currentReadme = normalizeNewlines(readFileSync(readmePath, 'utf8'));
+  const startIdx = currentReadme.indexOf(INDEX_START_MARKER);
+  const endIdx = currentReadme.indexOf(INDEX_END_MARKER);
+  if (startIdx === -1 || endIdx === -1 || endIdx < startIdx) {
+    throw new Error(`${INDEX_FILENAME} debe contener ${INDEX_START_MARKER} y ${INDEX_END_MARKER}.`);
+  }
+  return { readmePath, currentReadme };
+};
+
 export const syncAdrIndex = (adrDir = DEFAULT_ADR_DIR) => {
   const filenames = listAdrFiles(adrDir).filter((filename) => ADR_FILE_RE.test(filename));
   const records = filenames.map((filename) =>
     parseAdr(filename, readFileSync(join(adrDir, filename), 'utf8')),
   );
-  const readmePath = join(adrDir, INDEX_FILENAME);
-  if (!existsSync(readmePath)) {
-    throw new Error(`No existe ${readmePath}.`);
-  }
-  const currentReadme = readFileSync(readmePath, 'utf8');
+  const { readmePath, currentReadme } = assertIndexReadmeValid(adrDir);
   const nextReadme = replaceIndexBlock(currentReadme, renderIndexTable(records));
-  if (nextReadme === null) {
-    throw new Error(`${INDEX_FILENAME} debe contener ${INDEX_START_MARKER} y ${INDEX_END_MARKER}.`);
-  }
   writeFileSync(readmePath, nextReadme, 'utf8');
   return records;
 };
@@ -293,6 +308,7 @@ export const createAdr = (
   if (!existsSync(templatePath)) {
     throw new Error(`No existe la plantilla ${templatePath}.`);
   }
+  assertIndexReadmeValid(adrDir);
 
   const existingNumbers = listAdrFiles(adrDir)
     .map((filename) => ADR_FILE_RE.exec(filename))
@@ -303,37 +319,51 @@ export const createAdr = (
   const filename = `${paddedNumber}-${slug}.md`;
   const targetPath = join(adrDir, filename);
 
+  const normalizedScope = scope.trim() || 'repo';
   const template = normalizeNewlines(readFileSync(templatePath, 'utf8'));
   const content = template
-    .replace(/^#\s+ADR-NNNN:.*$/m, `# ADR-${paddedNumber}: ${trimmedTitle}`)
-    .replace(/^-\s+\*\*Estado:\*\*.*$/m, `- **Estado:** ${status}`)
-    .replace(/^-\s+\*\*Fecha:\*\*.*$/m, `- **Fecha:** ${date}`)
-    .replace(/^-\s+\*\*Alcance:\*\*.*$/m, `- **Alcance:** ${scope.trim() || 'repo'}`);
+    .replace(/^#\s+ADR-NNNN:.*$/m, () => `# ADR-${paddedNumber}: ${trimmedTitle}`)
+    .replace(/^-\s+\*\*Estado:\*\*.*$/m, () => `- **Estado:** ${status}`)
+    .replace(/^-\s+\*\*Fecha:\*\*.*$/m, () => `- **Fecha:** ${date}`)
+    .replace(/^-\s+\*\*Alcance:\*\*.*$/m, () => `- **Alcance:** ${normalizedScope}`);
 
-  writeFileSync(targetPath, content, 'utf8');
-  syncAdrIndex(adrDir);
+  writeFileSync(targetPath, content, { encoding: 'utf8', flag: 'wx' });
+  try {
+    syncAdrIndex(adrDir);
+  } catch (error) {
+    rmSync(targetPath, { force: true });
+    throw error;
+  }
 
   return { id: `ADR-${paddedNumber}`, filename, path: targetPath };
 };
 
-const parseNewArgs = (args) => {
+const requireOptionValue = (args, index, flag) => {
+  const value = args[index + 1];
+  if (value === undefined || value.trim() === '' || value.startsWith('--')) {
+    throw new Error(`La opción ${flag} requiere un valor.`);
+  }
+  return value;
+};
+
+export const parseNewArgs = (args) => {
   const titleParts = [];
   const options = {};
 
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === '--alcance' || arg === '--scope') {
-      options.scope = args[index + 1];
+      options.scope = requireOptionValue(args, index, arg);
       index += 1;
       continue;
     }
     if (arg === '--estado' || arg === '--status') {
-      options.status = args[index + 1];
+      options.status = requireOptionValue(args, index, arg);
       index += 1;
       continue;
     }
     if (arg === '--fecha' || arg === '--date') {
-      options.date = args[index + 1];
+      options.date = requireOptionValue(args, index, arg);
       index += 1;
       continue;
     }

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -7,6 +7,7 @@ import {
   INDEX_END_MARKER,
   INDEX_FILENAME,
   INDEX_START_MARKER,
+  parseNewArgs,
   slugifyTitle,
   syncAdrIndex,
   TEMPLATE_FILENAME,
@@ -178,5 +179,66 @@ describe('adr tooling', () => {
 
     const result = validateAdrRepository(dir);
     expect(result.valid).toBe(true);
+  });
+
+  it('rejects numeric-prefixed filenames with wrong digit count', () => {
+    const dir = makeTempAdrDir();
+    writeFileSync(join(dir, '005-nueva.md'), '# ADR-0005: Registro incompleto\n', 'utf8');
+
+    const result = validateAdrRepository(dir);
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((msg) => msg.includes('005-nueva.md: nombre inválido'))).toBe(true);
+  });
+
+  it('escapes pipe characters in index table cells', () => {
+    const dir = makeTempAdrDir();
+    createAdr('Comparar A | B', {
+      adrDir: dir,
+      scope: 'core | mcp',
+      status: 'Aceptada',
+      date: '2027-01-02',
+    });
+
+    const readme = readFileSync(join(dir, INDEX_FILENAME), 'utf8');
+    expect(readme).toContain('Comparar A \\| B');
+    expect(readme).toContain('core \\| mcp');
+    expect(validateAdrRepository(dir).valid).toBe(true);
+  });
+
+  it('preserves literal replacement tokens like $& in title and scope', () => {
+    const dir = makeTempAdrDir();
+    const created = createAdr('Usar $& para plantillas', {
+      adrDir: dir,
+      scope: "$& | $'",
+      status: 'Aceptada',
+      date: '2027-01-02',
+    });
+
+    const content = readFileSync(created.path, 'utf8');
+    expect(content).toContain('# ADR-0001: Usar $& para plantillas');
+    expect(content).toContain("- **Alcance:** $& | $'");
+    expect(validateAdrRepository(dir).valid).toBe(true);
+  });
+
+  it('does not leave an orphan ADR file when index markers are missing', () => {
+    const dir = makeTempAdrDir();
+    writeFileSync(join(dir, INDEX_FILENAME), '# ADRs sin marcadores\n', 'utf8');
+
+    expect(() =>
+      createAdr('Decisión sin índice', { adrDir: dir, status: 'Aceptada', date: '2027-01-02' }),
+    ).toThrow(/marcadores|adr-index/i);
+    expect(existsSync(join(dir, '0001-decision-sin-indice.md'))).toBe(false);
+  });
+
+  it('rejects CLI options missing a value or followed by another flag', () => {
+    expect(() => parseNewArgs(['Nueva decisión', '--alcance', '--estado', 'Aceptada'])).toThrow(
+      /--alcance/,
+    );
+    expect(() => parseNewArgs(['Nueva decisión', '--estado'])).toThrow(/--estado/);
+    expect(() => parseNewArgs(['Nueva decisión', '--fecha', ''])).toThrow(/--fecha/);
+    expect(parseNewArgs(['Nueva decisión', '--alcance', 'repo', '--estado', 'Aceptada'])).toEqual({
+      title: 'Nueva decisión',
+      options: { scope: 'repo', status: 'Aceptada' },
+    });
   });
 });

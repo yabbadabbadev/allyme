@@ -98,7 +98,7 @@ El proyecto registra las decisiones arquitectónicas relevantes como **ADR** ind
 - **Cómo crearlo:** ejecuta `npm run adr:new -- "Título de la decisión" --alcance <paquete|ci|repo>`, completa el archivo generado a partir de `docs/adr/0000-plantilla.md` y verifica con `npm run adr:check`.
 - **Inmutabilidad:** no reescribas el fondo de un ADR aceptado. Si cambia la decisión, crea un ADR nuevo y actualiza solo el campo `**Estado:**` del anterior a `Superada por ADR-XXXX`.
 - **Referencias en código:** usa comentarios `// ADR-XXXX` en los puntos clave donde una decisión no sea obvia.
-- **Trabajo en paralelo (Orca):** si dos PRs toman el mismo número `NNNN`, al hacer _rebase_ renumera tu ADR al siguiente entero libre, actualiza su `# ADR-NNNN:`, ejecuta `npm run adr:sync` y comprueba `npm run adr:check`.
+- **Trabajo en paralelo (Orca):** si dos PRs toman el mismo número `NNNN`, al hacer _rebase_ renumera tu ADR al siguiente entero libre, actualiza su encabezado `# ADR-NNNN:` y cualquier referencia al ID o archivo anterior (metadatos `Superada por ADR-XXXX`, enlaces Markdown y comentarios `// ADR-XXXX` en código), ejecuta `npm run adr:sync` y comprueba `npm run adr:check`.
 
 ## Comandos de verificación
 

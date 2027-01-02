@@ -50,4 +50,4 @@ npm run adr:check
 ## Referencias en código y trabajo en paralelo
 
 - En el código fuente, enlaza decisiones no obvias mediante comentarios `// ADR-XXXX` (por ejemplo, `// ADR-0001`).
-- Si dos subworktrees/PRs en paralelo toman el mismo número `NNNN`, al hacer _rebase_ sobre `main` renumera tu archivo al siguiente entero libre, actualiza el encabezado `# ADR-NNNN:`, ejecuta `npm run adr:sync` y comprueba `npm run adr:check`.
+- Si dos subworktrees/PRs en paralelo toman el mismo número `NNNN`, al hacer _rebase_ sobre `main` renumera tu archivo al siguiente entero libre, actualiza el encabezado `# ADR-NNNN:` y todas las referencias al ID o archivo anterior (metadatos `Superada por ADR-XXXX`, enlaces Markdown y comentarios `// ADR-XXXX` en código), ejecuta `npm run adr:sync` y comprueba `npm run adr:check`.
