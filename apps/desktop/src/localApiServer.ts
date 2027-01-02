@@ -15,7 +15,7 @@ import type {
   TestRunResult,
 } from '@allyme/contracts';
 import { validateTestPlan } from '@allyme/contracts';
-import { generateReport } from '@allyme/core/report';
+import { generateReport, renderTestAgentMarkdownSummary } from '@allyme/core/report';
 import type { GeneratedReport, GenerateReportOptions } from '@allyme/core/report';
 import { executePlan, openInteractiveSession } from '@allyme/core/runner';
 import type {
@@ -31,15 +31,18 @@ import {
   cleanupAllReports,
   findLatestReportRunId,
   loadAppSettings,
+  readRunReport,
   saveAppSettings,
   validateAppSettings,
   writeRunMarker,
+  writeRunReport,
 } from './reportsStore.ts';
 import type { AppSettings } from './reportsStore.ts';
 
 const DEFAULT_HOST = '127.0.0.1';
 const MAX_BODY_BYTES = 1024 * 1024;
 const WINDOWS_RESERVED_CHARS = /[<>:"/\\|?*]/;
+const PER_TEST_AGENT_MD_PATTERN = /^\/api\/artifacts\/([^/]+)\/tests\/([^/]+)\/agent-summary\.md$/;
 
 const MIME_TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
@@ -97,6 +100,7 @@ interface RunRecord {
   runId: string;
   runsDir: string;
   outputDir: string;
+  baseUrl?: string;
   abortController: AbortController;
   events: RunnerEvent[];
   subscribers: Set<(event: RunnerEvent, done: boolean) => void>;
@@ -153,6 +157,29 @@ const resolveContainedRelativePath = (baseDir: string, relativePath: string): st
   return candidate;
 };
 
+const decodeSafePathSegment = (rawSegment: string): string | null => {
+  if (rawSegment.length === 0) {
+    return null;
+  }
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawSegment);
+  } catch {
+    return null;
+  }
+  if (
+    decoded.length === 0 ||
+    decoded === '.' ||
+    decoded === '..' ||
+    decoded.includes('/') ||
+    decoded.includes('\\') ||
+    decoded.includes('\0')
+  ) {
+    return null;
+  }
+  return decoded;
+};
+
 const decodeSafeArtifactSubpath = (rawSubpath: string): string | null => {
   if (rawSubpath.length === 0) {
     return null;
@@ -165,19 +192,8 @@ const decodeSafeArtifactSubpath = (rawSubpath: string): string | null => {
     if (segment.length === 0) {
       continue;
     }
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(segment);
-    } catch {
-      return null;
-    }
-    if (
-      decoded === '.' ||
-      decoded === '..' ||
-      decoded.includes('/') ||
-      decoded.includes('\\') ||
-      decoded.includes('\0')
-    ) {
+    const decoded = decodeSafePathSegment(segment);
+    if (decoded === null) {
       return null;
     }
     decodedSegments.push(decoded);
@@ -659,6 +675,7 @@ export const startLocalApiServer = async (
               runId,
               runsDir: runDirParent,
               outputDir: runOptions.outputDir,
+              baseUrl: plan.baseUrl,
               abortController,
               events: [],
               subscribers: new Set(),
@@ -774,7 +791,12 @@ export const startLocalApiServer = async (
           },
         });
 
-        await runner.generateReport({ run: rawResult, outputDir, baseUrl: plan.baseUrl });
+        const report = await runner.generateReport({
+          run: rawResult,
+          outputDir,
+          baseUrl: plan.baseUrl,
+        });
+        await writeRunReport(outputDir, { run: rawResult, report, baseUrl: plan.baseUrl });
 
         const finalEvent: RunnerEvent = pendingFinishedEvent ?? {
           type: 'run:finished',
@@ -1110,6 +1132,7 @@ export const startLocalApiServer = async (
         runId,
         runsDir: currentRunsDir,
         outputDir,
+        baseUrl: plan.baseUrl,
         abortController: new AbortController(),
         events: [],
         subscribers: new Set(),
@@ -1229,6 +1252,71 @@ export const startLocalApiServer = async (
         const message =
           error instanceof Error ? error.message : 'No se pudo abrir la sesión persistente.';
         sendJson(res, 500, { message });
+      }
+      return;
+    }
+
+    const rawTarget = req.url ?? '/';
+    const queryIndex = rawTarget.indexOf('?');
+    const rawPathname = queryIndex >= 0 ? rawTarget.slice(0, queryIndex) : rawTarget;
+    const perTestMdMatch =
+      rawPathname.match(PER_TEST_AGENT_MD_PATTERN) ?? pathname.match(PER_TEST_AGENT_MD_PATTERN);
+    if (
+      (method === 'GET' || method === 'HEAD') &&
+      perTestMdMatch &&
+      perTestMdMatch[1] &&
+      perTestMdMatch[2]
+    ) {
+      const runId = decodeSafePathSegment(perTestMdMatch[1]);
+      const testId = decodeSafePathSegment(perTestMdMatch[2]);
+      if (runId === null || testId === null) {
+        sendJson(res, 400, { message: 'Ruta de artefacto inválida.' });
+        return;
+      }
+
+      const inMemoryRecord = runs.get(runId);
+      const baseRunsDir = inMemoryRecord?.runsDir ?? getCurrentRunsDir();
+      let stored: { run: TestRunResult; baseUrl?: string } | null;
+
+      if (inMemoryRecord) {
+        stored = {
+          run: inMemoryRecord.result,
+          ...(inMemoryRecord.baseUrl !== undefined ? { baseUrl: inMemoryRecord.baseUrl } : {}),
+        };
+      } else {
+        const runDir = resolveContainedRelativePath(baseRunsDir, runId);
+        if (runDir === null) {
+          sendJson(res, 403, { message: 'Acceso denegado.' });
+          return;
+        }
+        stored = await readRunReport(runDir);
+      }
+
+      if (stored === null) {
+        sendJson(res, 404, { message: 'Informe de ejecución no encontrado.' });
+        return;
+      }
+
+      const testCase = stored.run.tests.find((item) => item.testId === testId);
+      if (!testCase) {
+        sendJson(res, 404, { message: `No se encontró el test "${testId}" en la ejecución.` });
+        return;
+      }
+
+      const markdown = renderTestAgentMarkdownSummary({
+        run: stored.run,
+        test: testCase,
+        ...(stored.baseUrl !== undefined ? { baseUrl: stored.baseUrl } : {}),
+      });
+      res.writeHead(200, {
+        'content-type': 'text/markdown; charset=utf-8',
+        'content-length': Buffer.byteLength(markdown),
+        'x-content-type-options': 'nosniff',
+      });
+      if (method === 'HEAD') {
+        res.end();
+      } else {
+        res.end(markdown);
       }
       return;
     }

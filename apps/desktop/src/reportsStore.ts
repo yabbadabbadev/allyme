@@ -11,6 +11,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
+import type { TestRunResult } from '@allyme/contracts';
 
 export interface RetentionPolicy {
   maxRuns: number;
@@ -42,7 +43,13 @@ export const DEFAULT_RETENTION: RetentionPolicy = {
   maxAgeDays: 14,
 };
 
+export interface StoredRunReport {
+  run: TestRunResult;
+  baseUrl?: string;
+}
+
 export const RUN_MARKER_FILENAME = '.allyme-run';
+export const RUN_REPORT_FILENAME = 'run-report.json';
 
 const MIN_MAX_RUNS = 1;
 const MAX_MAX_RUNS = 500;
@@ -50,7 +57,7 @@ const MIN_MAX_AGE_DAYS = 1;
 const MAX_MAX_AGE_DAYS = 365;
 const MS_PER_DAY = 86_400_000;
 const MANAGED_RUN_ID_PATTERN = /^run-\d{13}-[0-9a-f]{8}$/;
-const OWNERSHIP_MARKERS = ['artifact.html', 'run-report.json', RUN_MARKER_FILENAME] as const;
+const OWNERSHIP_MARKERS = ['artifact.html', RUN_REPORT_FILENAME, RUN_MARKER_FILENAME] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -211,6 +218,58 @@ export const writeRunMarker = async (outputDir: string, runId: string): Promise<
     runId,
     createdAt: new Date().toISOString(),
   });
+};
+
+const isValidStoredTestCase = (value: unknown): boolean =>
+  isRecord(value) &&
+  typeof value['testId'] === 'string' &&
+  typeof value['name'] === 'string' &&
+  typeof value['status'] === 'string' &&
+  Array.isArray(value['steps']);
+
+const isValidStoredRun = (value: unknown): value is TestRunResult =>
+  isRecord(value) &&
+  typeof value['runId'] === 'string' &&
+  typeof value['planId'] === 'string' &&
+  typeof value['planName'] === 'string' &&
+  typeof value['startedAt'] === 'string' &&
+  Array.isArray(value['tests']) &&
+  value['tests'].every((testCase) => isValidStoredTestCase(testCase));
+
+export const writeRunReport = async (
+  outputDir: string,
+  data: { run: TestRunResult; report: unknown; baseUrl?: string },
+): Promise<void> => {
+  await writeJsonFileAtomic(join(outputDir, RUN_REPORT_FILENAME), data);
+};
+
+export const readRunReport = async (outputDir: string): Promise<StoredRunReport | null> => {
+  let rawText: string;
+  try {
+    rawText = await readFile(join(outputDir, RUN_REPORT_FILENAME), 'utf8');
+  } catch {
+    return null;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return null;
+  }
+
+  if (!isRecord(parsed) || !isValidStoredRun(parsed['run'])) {
+    return null;
+  }
+
+  const rawBaseUrl = parsed['baseUrl'];
+  const baseUrl =
+    typeof rawBaseUrl === 'string' && rawBaseUrl.trim().length > 0 ? rawBaseUrl.trim() : undefined;
+
+  return {
+    run: parsed['run'],
+    ...(baseUrl !== undefined ? { baseUrl } : {}),
+  };
 };
 
 export const listManagedRunDirs = async (reportsDir: string): Promise<ManagedRunDir[]> => {
