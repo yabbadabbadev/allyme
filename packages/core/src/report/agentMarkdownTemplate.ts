@@ -405,6 +405,18 @@ export function renderTestAgentMarkdownSummary(input: TestAgentMarkdownInput): s
       nextHeaderLines.push(`- **Estado:** ${formatTestStatusEs(test.status)}`);
       continue;
     }
+    if (line.startsWith('- **Tests:** ') && test.status === 'pending') {
+      nextHeaderLines.push(
+        '- **Tests:** 0 pasados, 0 fallidos, 0 detenidos, 1 pendiente (1 totales)',
+      );
+      continue;
+    }
+    if (line.startsWith('- **Tests:** ') && test.status === 'running') {
+      nextHeaderLines.push(
+        '- **Tests:** 0 pasados, 0 fallidos, 0 detenidos, 1 en ejecución (1 totales)',
+      );
+      continue;
+    }
     nextHeaderLines.push(line);
     if (line.startsWith('- **Plan:** ')) {
       nextHeaderLines.push(`- **Test:** ${cleanTestName} (${formatInlineCode(test.testId)})`);

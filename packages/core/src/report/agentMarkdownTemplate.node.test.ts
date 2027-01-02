@@ -553,7 +553,30 @@ describe('renderTestAgentMarkdownSummary', () => {
     expect(md).toContain('- **Test:** Prueba pendiente (`test-pending`)');
     expect(md).toContain('- **Estado:** Pendiente');
     expect(md).toContain('- **Duración:** 0 ms');
+    expect(md).toContain(
+      '- **Tests:** 0 pasados, 0 fallidos, 0 detenidos, 1 pendiente (1 totales)',
+    );
     expect(md).toContain('0 (0 crítico, 0 grave, 0 moderado, 0 menor)');
     expect(md).toContain('No se detectaron violaciones WCAG.');
+
+    const runningMd = renderTestAgentMarkdownSummary({
+      run: {
+        runId: run.runId,
+        planId: run.planId,
+        planName: run.planName,
+        startedAt: run.startedAt,
+        finishedAt: run.finishedAt,
+      },
+      test: {
+        ...pendingTest,
+        testId: 'test-running',
+        name: 'Prueba en curso',
+        status: 'running',
+      },
+    });
+    expect(runningMd).toContain('- **Estado:** En ejecución');
+    expect(runningMd).toContain(
+      '- **Tests:** 0 pasados, 0 fallidos, 0 detenidos, 1 en ejecución (1 totales)',
+    );
   });
 });
