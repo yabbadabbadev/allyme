@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { RunnerEvent, TestPlan, TestRunResult } from '@allyme/contracts';
+import type { RunnerEvent, ServerEvent, TestPlan, TestRunResult } from '@allyme/contracts';
 import type { GeneratedReport } from '@allyme/core/report';
 import type {
   InteractiveSession,
@@ -699,5 +699,510 @@ describe('localApiServer', () => {
 
     const traversalRes = await fetch(`${server.url}/api/artifacts/..%2F..%2Fmcp-discovery.json`);
     expect([400, 403, 404]).toContain(traversalRes.status);
+  });
+
+  it('broadcasts plans:updated and MCP run events on GET /api/events with rewritten artifact URLs', async () => {
+    const ws = await createWorkspace();
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: ws.runsDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+      mcp: { discoveryFilePath: ws.discoveryFilePath, preferredPort: 0 },
+      runner: {
+        executePlan: async (options) => {
+          const runId = 'placeholder';
+          const screenshotPath = join(options.outputDir, 'before.png');
+          await writeFile(screenshotPath, 'png-bytes', 'utf8');
+          const started: RunnerEvent = {
+            type: 'run:started',
+            runId,
+            planId: options.plan.id,
+            planName: options.plan.name,
+            startedAt: '2027-01-02T10:00:00.000Z',
+            totalTests: 1,
+          };
+          const stepFinished: RunnerEvent = {
+            type: 'step:finished',
+            runId,
+            testId: 'test-home',
+            step: {
+              stepId: 'step-nav',
+              label: 'Abrir portada',
+              status: 'passed',
+              durationMs: 100,
+              beforeScreenshotPath: screenshotPath,
+              violations: [],
+            },
+          };
+          options.onEvent?.(started);
+          options.onEvent?.(stepFinished);
+          return {
+            runId,
+            planId: options.plan.id,
+            planName: options.plan.name,
+            startedAt: '2027-01-02T10:00:00.000Z',
+            finishedAt: '2027-01-02T10:00:01.000Z',
+            status: 'passed',
+            outputDir: options.outputDir,
+            tests: [],
+          };
+        },
+        generateReport: async (options) => {
+          await writeFile(join(options.outputDir, 'artifact.html'), '<html>ok</html>', 'utf8');
+          return createStubReport(options.outputDir);
+        },
+        openInteractiveSession: vi.fn(async () => ({ close: async () => undefined })),
+      },
+    });
+    activeServers.push(server);
+
+    const abortController = new AbortController();
+    const collected: ServerEvent[] = [];
+    const sseRes = await fetch(`${server.url}/api/events`, { signal: abortController.signal });
+    expect(sseRes.status).toBe(200);
+    const reader = sseRes.body?.getReader();
+    expect(reader).toBeDefined();
+    if (!reader) {
+      throw new Error('SSE stream body missing');
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const pump = (async (): Promise<void> => {
+      try {
+        while (true) {
+          const chunk = await reader.read();
+          if (chunk.done) {
+            break;
+          }
+          buffer += decoder.decode(chunk.value, { stream: true });
+          const blocks = buffer.split(/\r?\n\r?\n/);
+          buffer = blocks.pop() ?? '';
+          for (const block of blocks) {
+            const line = block.split(/\r?\n/).find((l) => l.startsWith('data:'));
+            if (line) {
+              collected.push(JSON.parse(line.slice(5).trim()) as ServerEvent);
+            }
+          }
+        }
+      } catch {
+        // Expected abort on teardown
+      }
+    })();
+
+    const waitForEvent = async (
+      predicate: (event: ServerEvent) => boolean,
+    ): Promise<ServerEvent> => {
+      const deadline = Date.now() + 2000;
+      while (Date.now() < deadline) {
+        const found = collected.find(predicate);
+        if (found) {
+          return found;
+        }
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      throw new Error(`Timed out waiting for event. Collected: ${JSON.stringify(collected)}`);
+    };
+
+    try {
+      const newPlan: TestPlan = { ...samplePlan, id: 'plan-nuevo', name: 'Plan nuevo' };
+      const saveRes = await callMcpTool(server.mcpUrl, 'save_plan', { plan: newPlan }, 1);
+      expect(saveRes.isError).toBe(false);
+
+      await waitForEvent((event) => event.type === 'plans:updated');
+
+      const runRes = await callMcpTool(server.mcpUrl, 'run_plan', { planId: 'plan-nuevo' }, 2);
+      expect(runRes.isError).toBe(false);
+      const runPayload = JSON.parse(runRes.text) as { runId: string };
+
+      await waitForEvent(
+        (event) => event.type === 'run:finished' && event.runId === runPayload.runId,
+      );
+      const stepEvt = collected.find(
+        (event) => event.type === 'step:finished' && event.runId === runPayload.runId,
+      );
+      expect(stepEvt?.type).toBe('step:finished');
+      if (stepEvt?.type === 'step:finished') {
+        expect(stepEvt.step.beforeScreenshotPath).toBe(
+          `/api/artifacts/${runPayload.runId}/before.png`,
+        );
+      }
+    } finally {
+      abortController.abort();
+      await pump;
+    }
+  });
+
+  it('replays buffered active-run events to late-joining GET /api/events clients and blocks concurrent runs', async () => {
+    const ws = await createWorkspace();
+    let releaseRun: (() => void) | null = null;
+    let markStarted: (() => void) | null = null;
+    const startedPromise = new Promise<void>((resolvePromise) => {
+      markStarted = resolvePromise;
+    });
+
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: ws.runsDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+      mcp: { discoveryFilePath: ws.discoveryFilePath, preferredPort: 0 },
+      runner: {
+        executePlan: async (options) => {
+          options.onEvent?.({
+            type: 'run:started',
+            runId: 'ignored',
+            planId: options.plan.id,
+            planName: options.plan.name,
+            startedAt: '2027-01-02T10:00:00.000Z',
+            totalTests: 1,
+          });
+          markStarted?.();
+          await new Promise<void>((resolvePromise) => {
+            releaseRun = resolvePromise;
+          });
+          return {
+            runId: 'ignored',
+            planId: options.plan.id,
+            planName: options.plan.name,
+            startedAt: '2027-01-02T10:00:00.000Z',
+            finishedAt: '2027-01-02T10:00:01.000Z',
+            status: 'passed',
+            outputDir: options.outputDir,
+            tests: [],
+          };
+        },
+        generateReport: async (options) => createStubReport(options.outputDir),
+        openInteractiveSession: vi.fn(async () => ({ close: async () => undefined })),
+      },
+    });
+    activeServers.push(server);
+
+    const firstRunRes = await fetch(`${server.url}/api/runs`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ planId: samplePlan.id }),
+    });
+    expect(firstRunRes.status).toBe(201);
+    const { runId } = (await firstRunRes.json()) as { runId: string };
+    await startedPromise;
+
+    // Concurrent UI run rejected with 409
+    const secondRunRes = await fetch(`${server.url}/api/runs`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ planId: samplePlan.id }),
+    });
+    expect(secondRunRes.status).toBe(409);
+
+    // Concurrent MCP run rejected with isError
+    const mcpRunRes = await callMcpTool(server.mcpUrl, 'run_plan', { planId: samplePlan.id }, 1);
+    expect(mcpRunRes.isError).toBe(true);
+
+    // Changing reportsDir while active returns 409, but retention-only change is allowed
+    const customDir = join(ws.rootDir, 'other-reports');
+    const blockDirChange = await fetch(`${server.url}/api/settings`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        reportsDir: customDir,
+        retention: { maxRuns: 10, maxAgeDays: 7 },
+      }),
+    });
+    expect(blockDirChange.status).toBe(409);
+
+    const allowRetentionChange = await fetch(`${server.url}/api/settings`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        reportsDir: ws.runsDir,
+        retention: { maxRuns: 10, maxAgeDays: 7 },
+      }),
+    });
+    expect(allowRetentionChange.status).toBe(200);
+
+    // Late join to /api/events receives replayed run:started
+    const lateAbort = new AbortController();
+    const lateRes = await fetch(`${server.url}/api/events`, { signal: lateAbort.signal });
+    const reader = lateRes.body?.getReader();
+    expect(reader).toBeDefined();
+    let raw = '';
+    if (reader) {
+      const deadline = Date.now() + 1500;
+      const decoder = new TextDecoder();
+      while (Date.now() < deadline && !raw.includes('run:started')) {
+        const chunk = await reader.read();
+        if (chunk.done) {
+          break;
+        }
+        raw += decoder.decode(chunk.value, { stream: true });
+      }
+    }
+    expect(raw).toContain('"type":"run:started"');
+    expect(raw).toContain(runId);
+
+    releaseRun?.();
+    lateAbort.abort();
+  });
+
+  it('persists settings, keeps serving previous run artifacts after changing reportsDir, and supports report actions', async () => {
+    const ws = await createWorkspace();
+    const settingsFilePath = join(ws.rootDir, 'settings.json');
+    const openedPaths: string[] = [];
+
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: ws.runsDir,
+      defaultReportsDir: ws.runsDir,
+      settingsFilePath,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+      openPath: async (targetPath) => {
+        openedPaths.push(targetPath);
+        return '';
+      },
+      runner: {
+        executePlan: async (options) => {
+          await writeFile(join(options.outputDir, 'shot.png'), 'shot-bytes', 'utf8');
+          return {
+            runId: 'ignored',
+            planId: options.plan.id,
+            planName: options.plan.name,
+            startedAt: '2027-01-02T10:00:00.000Z',
+            finishedAt: '2027-01-02T10:00:01.000Z',
+            status: 'passed',
+            outputDir: options.outputDir,
+            tests: [],
+          };
+        },
+        generateReport: async (options) => {
+          await writeFile(join(options.outputDir, 'artifact.html'), '<html>report</html>', 'utf8');
+          return createStubReport(options.outputDir);
+        },
+        openInteractiveSession: vi.fn(async () => ({ close: async () => undefined })),
+      },
+    });
+    activeServers.push(server);
+
+    const runRes = await fetch(`${server.url}/api/runs`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ planId: samplePlan.id }),
+    });
+    expect(runRes.status).toBe(201);
+    const { runId } = (await runRes.json()) as { runId: string };
+
+    // Wait for completion
+    const eventsRes = await fetch(`${server.url}/api/runs/${runId}/events`);
+    expect(eventsRes.status).toBe(200);
+    await eventsRes.text();
+
+    // Invalid settings rejected with 400
+    const badSettings = await fetch(`${server.url}/api/settings`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        reportsDir: 'relative/path',
+        retention: { maxRuns: 0, maxAgeDays: 14 },
+      }),
+    });
+    expect(badSettings.status).toBe(400);
+
+    // Open report & folder work
+    const openReportRes = await fetch(`${server.url}/api/reports/open`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(openReportRes.status).toBe(200);
+    expect(openedPaths.at(-1)).toBe(join(ws.runsDir, runId, 'artifact.html'));
+
+    const openFolderRes = await fetch(`${server.url}/api/reports/open-folder`, {
+      method: 'POST',
+    });
+    expect(openFolderRes.status).toBe(200);
+    expect(openedPaths.at(-1)).toBe(ws.runsDir);
+
+    // Traversal on open report blocked
+    const badOpenRes = await fetch(`${server.url}/api/reports/open`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ runId: '../escape' }),
+    });
+    expect([400, 403, 404]).toContain(badOpenRes.status);
+
+    // Change reportsDir while idle; previous run artifact still served from its own runsDir
+    const newReportsDir = join(ws.rootDir, 'moved-reports');
+    const updateRes = await fetch(`${server.url}/api/settings`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        reportsDir: newReportsDir,
+        retention: { maxRuns: 5, maxAgeDays: 7 },
+      }),
+    });
+    expect(updateRes.status).toBe(200);
+    const updatedBody = (await updateRes.json()) as {
+      reportsDir: string;
+      latestReportRunId: string | null;
+    };
+    expect(updatedBody.reportsDir).toBe(newReportsDir);
+    expect(updatedBody.latestReportRunId).toBeNull();
+
+    const oldArtifactRes = await fetch(`${server.url}/api/artifacts/${runId}/shot.png`);
+    expect(oldArtifactRes.status).toBe(200);
+    expect(await oldArtifactRes.text()).toBe('shot-bytes');
+
+    // Switch back and cleanup removes managed run
+    await fetch(`${server.url}/api/settings`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        reportsDir: ws.runsDir,
+        retention: { maxRuns: 5, maxAgeDays: 7 },
+      }),
+    });
+    const cleanupRes = await fetch(`${server.url}/api/reports/cleanup`, {
+      method: 'POST',
+    });
+    expect(cleanupRes.status).toBe(200);
+    const cleanupBody = (await cleanupRes.json()) as {
+      ok: boolean;
+      deletedCount: number;
+      keptActiveCount: number;
+      latestReportRunId: string | null;
+    };
+    expect(cleanupBody.ok).toBe(true);
+    expect(cleanupBody.deletedCount).toBe(1);
+    expect(cleanupBody.keptActiveCount).toBe(0);
+    expect(cleanupBody.latestReportRunId).toBeNull();
+  });
+
+  it('does not deadlock hasActiveRun when mkdir fails, serializes simultaneous POST /api/runs, and handles trailing slash for MCP runs', async () => {
+    const ws = await createWorkspace();
+    const badRunsDir = join(ws.rootDir, 'will-become-file');
+
+    const badServer = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: badRunsDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+      runner: {
+        executePlan: async (options) => ({
+          runId: 'ignored',
+          planId: options.plan.id,
+          planName: options.plan.name,
+          startedAt: '2027-01-02T10:00:00.000Z',
+          finishedAt: '2027-01-02T10:00:01.000Z',
+          status: 'passed',
+          outputDir: options.outputDir,
+          tests: [],
+        }),
+        generateReport: async (options) => createStubReport(options.outputDir),
+        openInteractiveSession: vi.fn(async () => ({ close: async () => undefined })),
+      },
+    });
+    activeServers.push(badServer);
+
+    // Replace runsDir with a regular file after boot so mkdir/writeRunMarker fails in POST /api/runs
+    await writeFile(badRunsDir, 'file', 'utf8');
+
+    const failedStart = await fetch(`${badServer.url}/api/runs`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ planId: samplePlan.id }),
+    });
+    expect(failedStart.status).toBe(500);
+
+    // Must not deadlock future calls into 409
+    const secondAttempt = await fetch(`${badServer.url}/api/runs`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ planId: samplePlan.id }),
+    });
+    expect(secondAttempt.status).toBe(500);
+
+    // Trailing slash on reportsDir + simultaneous POST /api/runs serialization + orphan MCP dir check
+    const trailingSlashDir = `${ws.runsDir}/`;
+    let releaseRun: (() => void) | null = null;
+    const server = await startLocalApiServer({
+      plansDir: ws.plansDir,
+      runsDir: trailingSlashDir,
+      defaultReportsDir: trailingSlashDir,
+      profileDir: ws.profileDir,
+      uiDistDir: ws.uiDistDir,
+      port: 0,
+      mcp: { discoveryFilePath: ws.discoveryFilePath, preferredPort: 0 },
+      runner: {
+        executePlan: async (options) => {
+          await new Promise<void>((resolvePromise) => {
+            releaseRun = resolvePromise;
+          });
+          return {
+            runId: 'ignored',
+            planId: options.plan.id,
+            planName: options.plan.name,
+            startedAt: '2027-01-02T10:00:00.000Z',
+            finishedAt: '2027-01-02T10:00:01.000Z',
+            status: 'passed',
+            outputDir: options.outputDir,
+            tests: [],
+          };
+        },
+        generateReport: async (options) => {
+          await writeFile(join(options.outputDir, 'artifact.html'), '<html>ok</html>', 'utf8');
+          return createStubReport(options.outputDir);
+        },
+        openInteractiveSession: vi.fn(async () => ({ close: async () => undefined })),
+      },
+    });
+    activeServers.push(server);
+
+    const [resA, resB] = await Promise.all([
+      fetch(`${server.url}/api/runs`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ planId: samplePlan.id }),
+      }),
+      fetch(`${server.url}/api/runs`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ planId: samplePlan.id }),
+      }),
+    ]);
+    const statuses = [resA.status, resB.status].toSorted();
+    expect(statuses).toEqual([201, 409]);
+
+    const acceptedRes = resA.status === 201 ? resA : resB;
+    const { runId: activeId } = (await acceptedRes.json()) as { runId: string };
+
+    // Concurrent MCP run must be rejected and leave NO orphan run dir
+    const rejectedMcp = await callMcpTool(server.mcpUrl, 'run_plan', { planId: samplePlan.id }, 1);
+    expect(rejectedMcp.isError).toBe(true);
+
+    const { readdir } = await import('node:fs/promises');
+    const dirsWhileActive = (await readdir(ws.runsDir)).filter((name) => name.startsWith('run-'));
+    expect(dirsWhileActive).toEqual([activeId]);
+
+    releaseRun?.();
+    const waitRes = await fetch(`${server.url}/api/runs/${activeId}/events`);
+    await waitRes.text();
+
+    // Now run via MCP and verify latestReportRunId is updated despite trailing slash
+    const mcpPromise = callMcpTool(server.mcpUrl, 'run_plan', { planId: samplePlan.id }, 2);
+    await new Promise((r) => setTimeout(r, 30));
+    releaseRun?.();
+    const mcpDone = await mcpPromise;
+    expect(mcpDone.isError).toBe(false);
+    const mcpRunId = (JSON.parse(mcpDone.text) as { runId: string }).runId;
+
+    const settingsRes = await fetch(`${server.url}/api/settings`);
+    const settingsBody = (await settingsRes.json()) as { latestReportRunId: string | null };
+    expect(settingsBody.latestReportRunId).toBe(mcpRunId);
   });
 });

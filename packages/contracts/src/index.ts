@@ -27,10 +27,12 @@ export type {
 } from './run.js';
 
 export type {
+  PlansUpdatedEvent,
   RunErrorEvent,
   RunFinishedEvent,
   RunnerEvent,
   RunStartedEvent,
+  ServerEvent,
   StepFinishedEvent,
   TestFinishedEvent,
   TestStartedEvent,

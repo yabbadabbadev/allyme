@@ -50,3 +50,10 @@ export type RunnerEvent =
   | TestFinishedEvent
   | RunFinishedEvent
   | RunErrorEvent;
+
+export interface PlansUpdatedEvent {
+  type: 'plans:updated';
+  updatedAt: string;
+}
+
+export type ServerEvent = RunnerEvent | PlansUpdatedEvent;
